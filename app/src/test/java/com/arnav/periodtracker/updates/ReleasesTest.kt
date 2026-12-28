@@ -11,7 +11,7 @@ class ReleasesTest {
         tag: String,
         prerelease: Boolean = false,
         draft: Boolean = false,
-        asset: String = "p-tracker.apk",
+        asset: String = "semicircle.apk",
         body: String = "\"Notes\""
     ) = """{"tag_name":"$tag","prerelease":$prerelease,"draft":$draft,"body":$body,
         "assets":[{"name":"$asset.sha256.txt","browser_download_url":"https://x/$tag/sum","size":1},
@@ -40,7 +40,7 @@ class ReleasesTest {
         val json = "[${release("v1.1.0-202612010000")},${release("v1.2.0-202612020000")},${release("v1.1.1-202612030000")}]"
         val found = newestRelease(json, includeTestBuilds = false)!!
         assertEquals("1.2.0-202612020000", found.version)
-        assertEquals("https://x/v1.2.0-202612020000/p-tracker.apk", found.apkUrl)
+        assertEquals("https://x/v1.2.0-202612020000/semicircle.apk", found.apkUrl)
         assertEquals("ab12", found.sha256)
         assertEquals(42L, found.sizeBytes)
         assertEquals("Notes", found.notes)

@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title P-Tracker build
+title Semicircle build
 
 rem Builds a signed APK into dist\ and installs it on a phone connected over USB, if there is one.
 rem distribute.bat runs this with "nopause", which skips the phone and the final pause.
@@ -62,7 +62,7 @@ if not defined VER (
     goto :end
 )
 if not exist dist mkdir dist
-set "APK=dist\p-tracker-%VER%.apk"
+set "APK=dist\semicircle-%VER%.apk"
 copy /y "%APK_SRC%" "%APK%" >nul
 if errorlevel 1 goto :end
 >"dist\latest.txt" echo %APK%

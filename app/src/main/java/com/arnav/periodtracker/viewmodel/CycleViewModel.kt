@@ -16,8 +16,8 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsRepo = SettingsRepository(app)
 
     // Filled in by loadSavedData(); until isLoaded is true these hold placeholders.
-    private val _settings = MutableStateFlow(PTrackerSettings())
-    val settings: StateFlow<PTrackerSettings> = _settings.asStateFlow()
+    private val _settings = MutableStateFlow(SemicircleSettings())
+    val settings: StateFlow<SemicircleSettings> = _settings.asStateFlow()
 
     private val _history = MutableStateFlow<List<CycleEntry>>(emptyList())
     val history: StateFlow<List<CycleEntry>> = _history.asStateFlow()
@@ -30,7 +30,7 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     // Prediction factors in both the learned cycle length AND the learned period length
     // (falling back to the settings default for period length until periods have been logged).
-    private val _prediction = MutableStateFlow(predict(emptyList(), PTrackerSettings()))
+    private val _prediction = MutableStateFlow(predict(emptyList(), SemicircleSettings()))
     val prediction: StateFlow<CyclePrediction> = _prediction.asStateFlow()
 
     private val _stats = MutableStateFlow(Predictor.computeStats(emptyList()))
@@ -116,7 +116,7 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteEntry(entry: CycleEntry) = save { repo.deleteEntry(entry) }
 
-    fun updateSettings(transform: (PTrackerSettings) -> PTrackerSettings) = save { settingsRepo.update(transform) }
+    fun updateSettings(transform: (SemicircleSettings) -> SemicircleSettings) = save { settingsRepo.update(transform) }
 
     /**
      * Imports a previously exported backup file. Reports how many periods were added (ones already
@@ -138,7 +138,7 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-    private fun predict(history: List<CycleEntry>, s: PTrackerSettings): CyclePrediction =
+    private fun predict(history: List<CycleEntry>, s: SemicircleSettings): CyclePrediction =
         Predictor.predict(history, s.avgCycleLength, s.defaultPeriodLength, s.maxPeriodAllowableDays)
 
     /** Runs a change, then updates the reminders from what was actually saved. */

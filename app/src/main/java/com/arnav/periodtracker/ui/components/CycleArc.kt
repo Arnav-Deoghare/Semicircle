@@ -21,7 +21,7 @@ import com.arnav.periodtracker.data.CyclePhase
 import com.arnav.periodtracker.data.CyclePrediction
 import com.arnav.periodtracker.data.Predictor
 import com.arnav.periodtracker.ui.theme.PTheme
-import com.arnav.periodtracker.ui.theme.PTrackerColors
+import com.arnav.periodtracker.ui.theme.SemicircleColors
 import java.time.temporal.ChronoUnit
 import kotlin.math.cos
 import kotlin.math.sin
@@ -29,7 +29,7 @@ import kotlin.math.sin
 /** One phase as a stretch of the cycle, both ends between 0 (first day) and 1 (next period). */
 data class PhaseSegment(val phase: CyclePhase, val from: Float, val to: Float)
 
-fun PTrackerColors.forPhase(phase: CyclePhase): Color = when (phase) {
+fun SemicircleColors.forPhase(phase: CyclePhase): Color = when (phase) {
     CyclePhase.MENSTRUAL -> menstrual
     CyclePhase.FOLLICULAR -> follicular
     CyclePhase.OVULATION -> ovulatory

@@ -1,7 +1,7 @@
 package com.arnav.periodtracker.notifications
 
 import com.arnav.periodtracker.data.CycleEntry
-import com.arnav.periodtracker.data.PTrackerSettings
+import com.arnav.periodtracker.data.SemicircleSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,11 +10,11 @@ import java.time.LocalDate
 
 class ReminderPlannerTest {
     private val today = LocalDate.of(2026, 12, 28)
-    private val settings = PTrackerSettings()
+    private val settings = SemicircleSettings()
 
     private fun daysAgo(n: Long) = today.minusDays(n)
     private fun five(startDaysAgo: Long) = CycleEntry(startDate = daysAgo(startDaysAgo), endDate = daysAgo(startDaysAgo - 4))
-    private fun periodDue(history: List<CycleEntry>, s: PTrackerSettings = settings) =
+    private fun periodDue(history: List<CycleEntry>, s: SemicircleSettings = settings) =
         ReminderPlanner.isStillDue(ReminderKind.PERIOD, history, s, today)
 
     @Test fun `period reminder is due two days before`() {

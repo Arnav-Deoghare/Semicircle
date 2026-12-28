@@ -59,7 +59,7 @@ sealed interface UpdateState {
  */
 object UpdateChecker {
 
-    private const val TAG = "PTrackerUpdate"
+    private const val TAG = "SemicircleUpdate"
     private const val PREFS = "updates"
     private const val KEY_DISMISSED = "dismissed_version"
     private const val RECHECK_AFTER_MS = 24 * 60 * 60 * 1000L
@@ -217,7 +217,7 @@ object UpdateChecker {
         }
         return Release(
             version = version,
-            apkUrl = "https://github.com/$repo/releases/download/v$version/p-tracker-$version.apk",
+            apkUrl = "https://github.com/$repo/releases/download/v$version/semicircle-$version.apk",
             sizeBytes = 0,
             sha256 = null,
             notes = "",
@@ -231,7 +231,7 @@ object UpdateChecker {
         val dir = updatesDir(app)
         dir.deleteRecursively()
         dir.mkdirs()
-        val apk = File(dir, "p-tracker-${target.version.replace(Regex("[^A-Za-z0-9.-]"), "_")}.apk")
+        val apk = File(dir, "semicircle-${target.version.replace(Regex("[^A-Za-z0-9.-]"), "_")}.apk")
         val hash = MessageDigest.getInstance("SHA-256")
         val connection = connect(target.apkUrl)
         try {
@@ -312,7 +312,7 @@ object UpdateChecker {
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 60_000
-            setRequestProperty("User-Agent", "P-Tracker/$currentVersion")
+            setRequestProperty("User-Agent", "Semicircle/$currentVersion")
         }
 
     private fun HttpURLConnection.readText(): String = inputStream.bufferedReader().use { it.readText() }

@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PTracker"
+rootProject.name = "Semicircle"
 include(":app")

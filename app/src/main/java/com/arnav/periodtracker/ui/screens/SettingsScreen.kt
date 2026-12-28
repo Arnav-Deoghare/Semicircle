@@ -58,7 +58,7 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                 Section("Cycle") {
                     SettingRow(
                         "Cycle length",
-                        info = "Days from one period's start to the next. Only used until two periods are logged, then P-Tracker works it out."
+                        info = "Days from one period's start to the next. Only used until two periods are logged, then Semicircle works it out."
                     ) {
                         Stepper(settings.avgCycleLength, 21..40, ::days) { v ->
                             viewModel.updateSettings { it.copy(avgCycleLength = v) }
@@ -68,9 +68,9 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                     SettingRow(
                         "Period length",
                         info = if (prediction.periodLengthIsLearned)
-                            "Not used right now. P-Tracker is using the logged average of ${days(prediction.avgPeriodLengthUsed)} instead."
+                            "Not used right now. Semicircle is using the logged average of ${days(prediction.avgPeriodLengthUsed)} instead."
                         else
-                            "Used until one period has both a start and an end logged. After that P-Tracker uses the real average."
+                            "Used until one period has both a start and an end logged. After that Semicircle uses the real average."
                     ) {
                         Stepper(settings.defaultPeriodLength, 2..10, ::days) { v ->
                             viewModel.updateSettings { it.copy(defaultPeriodLength = v) }
@@ -79,7 +79,7 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                     RowDivider()
                     SettingRow(
                         "Longest period",
-                        info = "If a period is still open after this many days, P-Tracker assumes the end was forgotten and asks for it."
+                        info = "If a period is still open after this many days, Semicircle assumes the end was forgotten and asks for it."
                     ) {
                         Stepper(settings.maxPeriodAllowableDays, 3..21, ::days) { v ->
                             viewModel.updateSettings { it.copy(maxPeriodAllowableDays = v) }

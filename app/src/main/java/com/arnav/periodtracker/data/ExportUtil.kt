@@ -19,7 +19,7 @@ object ExportUtil {
 
     fun shareHistoryAsJson(context: Context, history: List<CycleEntry>) {
         val json = toJson(history)
-        val file = File(context.cacheDir, "ptracker_backup.json")
+        val file = File(context.cacheDir, "semicircle_backup.json")
         file.writeText(json)
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -29,7 +29,7 @@ object ExportUtil {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Export P-Tracker data").apply {
+        context.startActivity(Intent.createChooser(intent, "Export Semicircle data").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
     }
@@ -46,7 +46,7 @@ object ExportUtil {
             throw IllegalArgumentException("This doesn't look like a valid backup file.")
         }
         val array = root.optJSONArray("entries")
-            ?: throw IllegalArgumentException("This doesn't look like a P-Tracker backup file.")
+            ?: throw IllegalArgumentException("This doesn't look like a Semicircle backup file.")
 
         val entries = mutableListOf<CycleEntry>()
         for (i in 0 until array.length()) {

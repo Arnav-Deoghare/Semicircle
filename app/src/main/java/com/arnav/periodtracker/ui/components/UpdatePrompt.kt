@@ -60,7 +60,7 @@ fun UpdateCard(state: UpdateState) {
 }
 
 const val INSTALL_PERMISSION_TEXT =
-    "Allow P-Tracker to install apps on the settings page that opened, then come back and tap Update."
+    "Allow Semicircle to install apps on the settings page that opened, then come back and tap Update."
 
 @Composable
 fun UpdateProgress(percent: Int) {

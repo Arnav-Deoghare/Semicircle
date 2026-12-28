@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
  * dark-mode background.
  */
 @Immutable
-data class PTrackerColors(
+data class SemicircleColors(
     val isDark: Boolean,
 
     // Page background, top to bottom. "Period" is used while a period is on.
@@ -38,7 +38,7 @@ data class PTrackerColors(
     val luteal: Color
 )
 
-val LightColors = PTrackerColors(
+val LightColors = SemicircleColors(
     isDark = false,
     gradientRegular = listOf(Color(0xFFD9E8FA), Color(0xFFF1EEFA), Color(0xFFFFF3EC)),
     gradientPeriod = listOf(Color(0xFFFFD0DF), Color(0xFFFFE6EA), Color(0xFFFFF5EF)),
@@ -61,7 +61,7 @@ val LightColors = PTrackerColors(
     luteal = Color(0xFF9A78B8)
 )
 
-val DarkColors = PTrackerColors(
+val DarkColors = SemicircleColors(
     isDark = true,
     gradientRegular = listOf(Color(0xFF172233), Color(0xFF1E1B2B), Color(0xFF241A25)),
     gradientPeriod = listOf(Color(0xFF431F30), Color(0xFF2C1826), Color(0xFF201621)),

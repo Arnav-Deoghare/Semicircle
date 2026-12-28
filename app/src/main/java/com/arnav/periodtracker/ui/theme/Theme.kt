@@ -11,11 +11,11 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.arnav.periodtracker.data.DarkModePreference
 
-private val LocalPTrackerColors = staticCompositionLocalOf { LightColors }
+private val LocalSemicircleColors = staticCompositionLocalOf { LightColors }
 
 object PTheme {
-    val colors: PTrackerColors
-        @Composable @ReadOnlyComposable get() = LocalPTrackerColors.current
+    val colors: SemicircleColors
+        @Composable @ReadOnlyComposable get() = LocalSemicircleColors.current
 }
 
 /** Whether dark styling should be used, from the setting in the app plus the phone's own setting. */
@@ -27,7 +27,7 @@ fun DarkModePreference.resolvesToDark(): Boolean = when (this) {
 }
 
 /** Material's own parts (dialogs, date picker, switches) take their colours from the same palette. */
-private fun materialScheme(c: PTrackerColors) =
+private fun materialScheme(c: SemicircleColors) =
     (if (c.isDark) darkColorScheme() else lightColorScheme()).copy(
         primary = if (c.isDark) c.rose else c.periodFill,
         onPrimary = if (c.isDark) c.sheet else c.onPeriodFill,
@@ -52,11 +52,11 @@ private fun materialScheme(c: PTrackerColors) =
     )
 
 @Composable
-fun PTrackerTheme(dark: Boolean, content: @Composable () -> Unit) {
+fun SemicircleTheme(dark: Boolean, content: @Composable () -> Unit) {
     val colors = if (dark) DarkColors else LightColors
-    MaterialTheme(colorScheme = materialScheme(colors), typography = PTrackerTypography) {
+    MaterialTheme(colorScheme = materialScheme(colors), typography = SemicircleTypography) {
         CompositionLocalProvider(
-            LocalPTrackerColors provides colors,
+            LocalSemicircleColors provides colors,
             LocalContentColor provides colors.ink,
             content = content
         )

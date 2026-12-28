@@ -181,7 +181,7 @@ private fun TopBar(onOpenSettings: () -> Unit, onOpenStats: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("P-Tracker", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+            Text("Semicircle", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
             Text(
                 LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
                 style = MaterialTheme.typography.bodyMedium,

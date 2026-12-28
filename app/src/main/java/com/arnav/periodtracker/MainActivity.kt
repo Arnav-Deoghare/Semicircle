@@ -14,9 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arnav.periodtracker.ui.components.GradientBackground
-import com.arnav.periodtracker.ui.navigation.PTrackerNavGraph
+import com.arnav.periodtracker.ui.navigation.SemicircleNavGraph
 import com.arnav.periodtracker.ui.screens.OnboardingScreen
-import com.arnav.periodtracker.ui.theme.PTrackerTheme
+import com.arnav.periodtracker.ui.theme.SemicircleTheme
 import com.arnav.periodtracker.ui.theme.resolvesToDark
 import com.arnav.periodtracker.viewmodel.CycleViewModel
 
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
 
-            PTrackerTheme(dark = dark) {
+            SemicircleTheme(dark = dark) {
                 when {
                     // Saved settings take a moment to read. Until then we don't know whether
                     // onboarding was done, so show neither screen rather than flash the wrong one.
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         }
-                        PTrackerNavGraph(viewModel = viewModel)
+                        SemicircleNavGraph(viewModel = viewModel)
                     }
                 }
             }

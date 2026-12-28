@@ -2,7 +2,7 @@ package com.arnav.periodtracker.notifications
 
 import com.arnav.periodtracker.data.CycleEntry
 import com.arnav.periodtracker.data.CyclePrediction
-import com.arnav.periodtracker.data.PTrackerSettings
+import com.arnav.periodtracker.data.SemicircleSettings
 import com.arnav.periodtracker.data.PeriodRules
 import com.arnav.periodtracker.data.PhaseTransitionDates
 import com.arnav.periodtracker.data.Predictor
@@ -16,7 +16,7 @@ enum class ReminderKind(val workName: String, val title: String) {
     OVULATORY("phase_reminder_ovulatory", "Ovulatory phase started \u2600\uFE0F"),
     LUTEAL("phase_reminder_luteal", "Luteal phase started \uD83C\uDF42");
 
-    fun message(settings: PTrackerSettings): String = when (this) {
+    fun message(settings: SemicircleSettings): String = when (this) {
         PERIOD -> "${settings.whose} period is expected soon. Maybe grab a favorite snack today."
         FOLLICULAR -> "Energy's likely picking back up."
         OVULATORY -> "${settings.who} may have more energy than usual today."
@@ -31,7 +31,7 @@ enum class ReminderKind(val workName: String, val title: String) {
 object ReminderPlanner {
 
     /** The day each reminder is due. Empty when reminders are off or nothing has been logged. */
-    fun dueDates(history: List<CycleEntry>, settings: PTrackerSettings, today: LocalDate): Map<ReminderKind, LocalDate> {
+    fun dueDates(history: List<CycleEntry>, settings: SemicircleSettings, today: LocalDate): Map<ReminderKind, LocalDate> {
         if (!settings.remindersEnabled) return emptyMap()
         val prediction = predict(history, settings, today)
         val phases = phaseDates(history, prediction) ?: return emptyMap()
@@ -44,7 +44,7 @@ object ReminderPlanner {
     }
 
     /** True if a reminder firing now still makes sense. Allows for the phone delivering it a little late. */
-    fun isStillDue(kind: ReminderKind, history: List<CycleEntry>, settings: PTrackerSettings, today: LocalDate): Boolean {
+    fun isStillDue(kind: ReminderKind, history: List<CycleEntry>, settings: SemicircleSettings, today: LocalDate): Boolean {
         val due = dueDates(history, settings, today)[kind] ?: return false
         if (PeriodRules.entryOn(history, today, settings.maxPeriodAllowableDays, today) != null) return false
         val lastUsefulDay = when (kind) {
@@ -54,7 +54,7 @@ object ReminderPlanner {
         return today in due..lastUsefulDay
     }
 
-    private fun predict(history: List<CycleEntry>, settings: PTrackerSettings, today: LocalDate): CyclePrediction =
+    private fun predict(history: List<CycleEntry>, settings: SemicircleSettings, today: LocalDate): CyclePrediction =
         Predictor.predict(
             history, settings.avgCycleLength, settings.defaultPeriodLength, settings.maxPeriodAllowableDays, today
         )

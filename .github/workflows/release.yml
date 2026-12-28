@@ -1,4 +1,4 @@
-# Builds, tests and publishes P-Tracker, the same way as Nook.
+# Builds, tests and publishes Semicircle, the same way as Nook.
 #
 #   push to main     -> stable release, offered to her phone:   v1.1.0-202612281200
 #   push to develop  -> test build, a GitHub pre-release:       v1.1.0-dev.202612281130
@@ -118,10 +118,15 @@ jobs:
             echo "::error::Signed with a different key from the app on her phone, so it couldn't install. Not published."
             exit 1
           fi
-          out="p-tracker-${{ steps.version.outputs.version }}.apk"
+          out="semicircle-${{ steps.version.outputs.version }}.apk"
           cp "$src" "$out"
           sha256sum "$out" | cut -d' ' -f1 > "$out.sha256.txt"
           echo "file=$out" >> "$GITHUB_OUTPUT"
+          # Installed versions from before the rename sometimes ask for the old file name. Once her
+          # phone shows the name Semicircle, this copy and its line under "Publish" can go.
+          old="p-tracker-${{ steps.version.outputs.version }}.apk"
+          cp "$src" "$old"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
 
       - name: Publish on GitHub
         env:
@@ -130,7 +135,8 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then flags="--latest"; else flags="--prerelease"; fi
           gh release create "v${{ steps.version.outputs.version }}" \
             "${{ steps.apk.outputs.file }}" "${{ steps.apk.outputs.file }}.sha256.txt" \
+            "${{ steps.apk.outputs.old }}" \
             --target "$GITHUB_SHA" \
-            --title "P-Tracker ${{ steps.version.outputs.version }}" \
+            --title "Semicircle ${{ steps.version.outputs.version }}" \
             --notes "$(git log -1 --format=%B)" \
             $flags

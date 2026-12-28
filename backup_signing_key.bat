@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title P-Tracker signing key
+title Semicircle signing key
 
-rem Copies the key that signs P-Tracker somewhere safe, and prepares it for GitHub Actions.
+rem Copies the key that signs Semicircle somewhere safe, and prepares it for GitHub Actions.
 
 set "FROM=%USERPROFILE%\.android\debug.keystore"
 set "KEYDIR=%USERPROFILE%\.ptracker-keys"

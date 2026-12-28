@@ -71,7 +71,7 @@ object Predictor {
         history: List<CycleEntry>,
         fallbackAvgCycleLength: Int,
         fallbackAvgPeriodLength: Int,
-        maxPeriodDays: Int = PTrackerSettings().maxPeriodAllowableDays,
+        maxPeriodDays: Int = SemicircleSettings().maxPeriodAllowableDays,
         today: LocalDate = LocalDate.now()
     ): CyclePrediction {
         val sorted = usableEntries(history, today)
@@ -131,7 +131,7 @@ object Predictor {
 
     fun computeStats(
         history: List<CycleEntry>,
-        fallbackAvgCycleLength: Int = PTrackerSettings().avgCycleLength,
+        fallbackAvgCycleLength: Int = SemicircleSettings().avgCycleLength,
         today: LocalDate = LocalDate.now()
     ): CycleStats {
         val sorted = usableEntries(history, today)

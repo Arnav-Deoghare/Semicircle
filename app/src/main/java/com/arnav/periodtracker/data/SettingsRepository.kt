@@ -9,11 +9,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+// The file name dates from when the app was called P-Tracker. Renaming it would lose her settings.
 private val Context.dataStore by preferencesDataStore(name = "ptracker_settings")
 
 enum class DarkModePreference { SYSTEM, LIGHT, DARK }
 
-data class PTrackerSettings(
+data class SemicircleSettings(
     val avgCycleLength: Int = 28,          // days between period starts, used until we have real history
     val defaultPeriodLength: Int = 5,      // fallback only - once periods are logged, this is learned automatically
     val remindersEnabled: Boolean = true,
@@ -43,9 +44,9 @@ class SettingsRepository(private val context: Context) {
         val MAX_PERIOD_DAYS = intPreferencesKey("max_period_allowable_days")
     }
 
-    val settings: Flow<PTrackerSettings> = context.dataStore.data.map { prefs -> prefs.toSettings() }
+    val settings: Flow<SemicircleSettings> = context.dataStore.data.map { prefs -> prefs.toSettings() }
 
-    suspend fun update(transform: (PTrackerSettings) -> PTrackerSettings) {
+    suspend fun update(transform: (SemicircleSettings) -> SemicircleSettings) {
         context.dataStore.edit { prefs ->
             val current = prefs.toSettings()
             val updated = transform(current)
@@ -60,9 +61,9 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    private fun androidx.datastore.preferences.core.Preferences.toSettings(): PTrackerSettings {
-        val default = PTrackerSettings()
-        return PTrackerSettings(
+    private fun androidx.datastore.preferences.core.Preferences.toSettings(): SemicircleSettings {
+        val default = SemicircleSettings()
+        return SemicircleSettings(
             avgCycleLength = this[Keys.AVG_CYCLE] ?: default.avgCycleLength,
             defaultPeriodLength = this[Keys.DEFAULT_PERIOD] ?: default.defaultPeriodLength,
             remindersEnabled = this[Keys.REMINDERS_ON] ?: default.remindersEnabled,

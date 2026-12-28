@@ -28,7 +28,7 @@ private val Outfit = FontFamily(
 private fun style(weight: FontWeight, size: Int, line: Int) =
     TextStyle(fontFamily = Outfit, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
-val PTrackerTypography = Typography(
+val SemicircleTypography = Typography(
     displayLarge = style(FontWeight.Light, 60, 64),
     displayMedium = style(FontWeight.Light, 44, 48),
     displaySmall = style(FontWeight.Light, 36, 42),

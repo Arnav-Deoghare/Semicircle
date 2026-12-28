@@ -1,12 +1,12 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title P-Tracker: last Firebase update
+title Semicircle: last Firebase update
 
 rem Sends ONE update through Firebase: the one that moves her phone to GitHub updates. The app on
 rem her phone today only knows Firebase. After she installs this version, push to GitHub instead.
 
-echo This sends P-Tracker to her phone through Firebase.
+echo This sends Semicircle to her phone through Firebase.
 echo Use it only for the update that switches her app to GitHub updates.
 echo.
 
@@ -61,7 +61,7 @@ if errorlevel 1 (
     goto :fail
 )
 echo.
-echo SENT. She opens P-Tracker, taps Update, then Install. Her data stays.
+echo SENT. She opens the app, still called P-Tracker there, taps Update, then Install. Her data stays.
 echo From now on, push to GitHub to update her phone. You can delete this script then.
 echo.
 pause

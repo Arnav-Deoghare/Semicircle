@@ -1,4 +1,4 @@
-# P-Tracker
+# Semicircle
 
 A private period tracker for one person, for Android. Everything she logs stays in a database on
 her phone. There is no account and no server. The app only goes online to look for its own updates
@@ -29,7 +29,7 @@ her as what's new, so write it for her. To raise the version number, edit `baseV
 
 Do step 4 before step 5. Her phone then gets the newest build, with nothing left to install.
 
-The first time she updates from GitHub, Android asks her to allow P-Tracker to install apps.
+The first time she updates from GitHub, Android asks her to allow Semicircle to install apps.
 
 ## The signing key
 
@@ -65,6 +65,9 @@ Kotlin, Jetpack Compose (Material 3), Room, DataStore and WorkManager. Android 8
 
 ## Good to know
 
+- The app used to be called P-Tracker. The app id `com.arnav.periodtracker`, the settings file
+  `ptracker_settings`, the `.ptracker-keys` folder, the `PTRACKER_KEYSTORE_BASE64` secret and the
+  `ptracker.*` build settings keep the old name on purpose. Changing the first two would lose her data.
 - Google account backup is off. Her history can still be copied during the setup of a new phone, and
   **Export** in Settings saves a file that **Import** reads back.
 - Predictions are estimates from averages. They aren't medical advice or contraception.

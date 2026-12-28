@@ -18,7 +18,7 @@ private object Routes {
 }
 
 @Composable
-fun PTrackerNavGraph(viewModel: CycleViewModel) {
+fun SemicircleNavGraph(viewModel: CycleViewModel) {
     val navController = rememberNavController()
     // popBackStack() on Home would leave an empty screen if Back is tapped twice quickly.
     val back: () -> Unit = { navController.popBackStack(Routes.HOME, inclusive = false) }

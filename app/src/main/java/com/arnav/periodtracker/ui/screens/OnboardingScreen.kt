@@ -24,7 +24,7 @@ private data class OnboardingPage(val title: String, val body: String, val progr
 
 private val pages = listOf(
     OnboardingPage(
-        title = "Welcome to P-Tracker",
+        title = "Welcome to Semicircle",
         body = "See where you are in your cycle and when your next period is likely. Everything you log stays on this phone.",
         progress = 0.08f
     ),
