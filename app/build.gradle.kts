@@ -84,11 +84,21 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
+    testOptions {
+        // Lets MigrationTest run against a real SQLite database.
+        unitTests.isIncludeAndroidResources = true
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Room writes each database version's layout here. Commit these files: they are the record that
+// future migrations are checked against.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -125,4 +135,6 @@ dependencies {
     // Android's own org.json is only a stub in unit tests, so tests use the real library.
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    // Simulated Android, for testing that saved data survives a database upgrade.
+    testImplementation("org.robolectric:robolectric:4.13")
 }

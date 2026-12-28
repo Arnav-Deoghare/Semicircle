@@ -5,7 +5,9 @@ import androidx.room.PrimaryKey
 import java.time.LocalDate
 
 /**
- * One logged period. `startDate` is required as soon as she logs "period started".
+ * One logged period. `flow`, `symptoms`, `mood` and `notes` are from older versions, which kept
+ * them per period. They were copied to [DayLog] and are no longer used, but stay in the database.
+ * `startDate` is required as soon as she logs "period started".
  * `endDate` gets filled in when she logs "period ended" (or is left null while ongoing).
  */
 @Entity(tableName = "cycle_entries")

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown in the phone's widget picker, so these stay as discreet as the widget itself. -->
+    <string name="widget_name">Countdown</string>
+    <string name="widget_description">A quiet countdown on your home screen</string>
+    <string name="widget_preview_headline">12 days</string>
+    <string name="widget_preview_below">until Jan 9</string>
+
+    <dimen name="widget_corner_radius">24dp</dimen>
+
+    <style name="WidgetSlot">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+    </style>
+    <style name="WidgetSlot.Light">
+        <item name="android:visibility">visible</item>
+    </style>
+    <style name="WidgetSlot.Dark">
+        <item name="android:visibility">gone</item>
+    </style>
+</resources>

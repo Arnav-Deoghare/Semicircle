@@ -9,6 +9,7 @@ enum class DateProblem(val message: String) {
     FUTURE_END("A period can't end in the future."),
     END_BEFORE_START("The end date can't be before the start date."),
     OVERLAPS("Those dates overlap another logged period."),
+    FUTURE_LOG("You can't log a day that hasn't come yet."),
     NOTHING_TO_END("There's no unfinished period to end on that date.")
 }
 

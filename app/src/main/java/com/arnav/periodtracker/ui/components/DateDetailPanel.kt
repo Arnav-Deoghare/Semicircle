@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arnav.periodtracker.data.COMMON_SYMPTOMS
 import com.arnav.periodtracker.data.CycleEntry
 import com.arnav.periodtracker.data.CyclePrediction
+import com.arnav.periodtracker.data.DayLog
 import com.arnav.periodtracker.data.FlowLevel
 import com.arnav.periodtracker.data.PeriodRules
 import com.arnav.periodtracker.data.lastCoveredDay
@@ -57,10 +58,13 @@ fun DateDetailPanel(
     val unfinished by viewModel.unfinishedEntry.collectAsStateWithLifecycle()
 
     val maxDays = settings.maxPeriodAllowableDays
+    val dayLogs by viewModel.dayLogs.collectAsStateWithLifecycle()
+    val log = dayLogs[date]
     val info = remember(history, date, maxDays) { PeriodRules.dayInfo(history, date, maxDays) }
     val entry = info.entry
 
     var section by remember(date) { mutableStateOf(PanelSection.NONE) }
+    val canLogDetails = date <= LocalDate.now()
     var error by remember(date, history) { mutableStateOf<String?>(null) }
 
     Column(
@@ -135,27 +139,37 @@ fun DateDetailPanel(
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.danger)
             }
 
-            if (entry != null) {
+            if (log != null && section != PanelSection.DETAILS) {
+                Spacer(Modifier.height(8.dp))
+                Text(log.summary(), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                if (log.wholePeriod) WholePeriodNote()
+            }
+
+            if (canLogDetails) {
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.offset(x = (-10).dp)) { // lines the link text up with the date above
                     val detailsLabel = when {
                         section == PanelSection.DETAILS -> "Hide details"
-                        entry.hasDetails() -> "Edit details"
+                        log != null -> "Edit details"
                         else -> "Add details"
                     }
                     LinkButton(detailsLabel, onClick = {
                         section = if (section == PanelSection.DETAILS) PanelSection.NONE else PanelSection.DETAILS
                     })
-                    LinkButton(if (section == PanelSection.DATES) "Hide dates" else "Edit dates", onClick = {
-                        section = if (section == PanelSection.DATES) PanelSection.NONE else PanelSection.DATES
-                    })
+                    if (entry != null) {
+                        LinkButton(if (section == PanelSection.DATES) "Hide dates" else "Edit dates", onClick = {
+                            section = if (section == PanelSection.DATES) PanelSection.NONE else PanelSection.DATES
+                        })
+                    }
                 }
                 when (section) {
                     PanelSection.NONE -> Unit
-                    PanelSection.DETAILS -> key(entry.id) {
-                        DetailsEditor(entry) { updated -> viewModel.saveDetails(updated) { error = it } }
+                    PanelSection.DETAILS -> key(date) {
+                        DetailsEditor(log ?: DayLog(date), isPeriodDay = entry != null) { updated ->
+                            viewModel.saveDayLog(updated) { error = it }
+                        }
                     }
-                    PanelSection.DATES -> DatesEditor(
+                    PanelSection.DATES -> if (entry != null) DatesEditor(
                         entry = entry,
                         history = history,
                         maxDays = maxDays,
@@ -172,7 +186,21 @@ fun DateDetailPanel(
     }
 }
 
-private fun CycleEntry.hasDetails() = symptoms.isNotEmpty() || !mood.isNullOrBlank() || notes.isNotBlank()
+private fun FlowLevel.label() = name.lowercase().replaceFirstChar { it.uppercase() }
+
+/** What was logged that day, in one line: "Medium flow, cramps, tired". */
+private fun DayLog.summary(): String {
+    val parts = listOfNotNull(flow?.let { if (it == FlowLevel.SPOTTING) "Spotting" else "${it.label()} flow" }) +
+        symptoms + listOfNotNull(mood?.takeIf { it.isNotBlank() })
+    val line = parts.mapIndexed { i, part -> if (i == 0) part else part.replaceFirstChar { it.lowercase() } }.joinToString(", ")
+    return listOf(line, notes).filter { it.isNotBlank() }.joinToString("\n")
+}
+
+/** Older versions kept one set of details per period, so the exact day isn't known. */
+@Composable
+private fun WholePeriodNote() {
+    Text("Saved for the whole period", style = MaterialTheme.typography.bodySmall, color = PTheme.colors.inkMuted)
+}
 
 /** The line under the date. Today gets a live countdown; any other day just says what it is. */
 private fun statusFor(
@@ -225,30 +253,30 @@ internal fun days(count: Int) = if (count == 1) "1 day" else "$count days"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsEditor(entry: CycleEntry, onSave: (CycleEntry) -> Unit) {
-    var flow by remember { mutableStateOf(entry.flow) }
-    var mood by remember { mutableStateOf(entry.mood ?: "") }
-    var notes by remember { mutableStateOf(entry.notes) }
-    var symptoms by remember { mutableStateOf(entry.symptoms.toSet()) }
+private fun DetailsEditor(log: DayLog, isPeriodDay: Boolean, onSave: (DayLog) -> Unit) {
+    var flow by remember { mutableStateOf(log.flow) }
+    var mood by remember { mutableStateOf(log.mood ?: "") }
+    var notes by remember { mutableStateOf(log.notes) }
+    var symptoms by remember { mutableStateOf(log.symptoms.toSet()) }
 
     AutoSave(listOf(flow, mood, notes, symptoms)) {
-        onSave(entry.copy(flow = flow, mood = mood.trim().ifBlank { null }, notes = notes.trim(), symptoms = symptoms.toList()))
+        onSave(log.copy(flow = flow, mood = mood.trim().ifBlank { null }, notes = notes.trim(), symptoms = symptoms.toList()))
     }
 
-    Text(
-        "Saved as you go, for the whole period.",
-        style = MaterialTheme.typography.bodySmall,
-        color = PTheme.colors.inkMuted
-    )
+    if (log.wholePeriod) WholePeriodNote()
+    else Text("Saved as you go.", style = MaterialTheme.typography.bodySmall, color = PTheme.colors.inkMuted)
 
+    // Outside a period the only flow to note is spotting.
+    val flowChoices =
+        if (isPeriodDay || (log.flow != null && log.flow != FlowLevel.SPOTTING)) {
+            listOf(FlowLevel.SPOTTING, FlowLevel.LIGHT, FlowLevel.MEDIUM, FlowLevel.HEAVY)
+        } else {
+            listOf(FlowLevel.SPOTTING)
+        }
     EditorLabel("Flow")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(FlowLevel.SPOTTING, FlowLevel.LIGHT, FlowLevel.MEDIUM, FlowLevel.HEAVY).forEach { level ->
-            ChoiceChip(
-                level.name.lowercase().replaceFirstChar { it.uppercase() },
-                selected = flow == level,
-                onClick = { flow = level }
-            )
+        flowChoices.forEach { level ->
+            ChoiceChip(level.label(), selected = flow == level, onClick = { flow = if (flow == level) null else level })
         }
     }
 
@@ -294,7 +322,7 @@ private fun DetailsEditor(entry: CycleEntry, onSave: (CycleEntry) -> Unit) {
  * nothing is lost by tapping another day.
  */
 @Composable
-private fun AutoSave(values: List<Any>, save: () -> Unit) {
+private fun AutoSave(values: List<Any?>, save: () -> Unit) {
     val currentSave by rememberUpdatedState(save)
     val currentValues by rememberUpdatedState(values)
     var saved by remember { mutableStateOf(values) }

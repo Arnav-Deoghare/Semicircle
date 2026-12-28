@@ -57,6 +57,7 @@ fun HomeScreen(
     val isOnPeriod by viewModel.isOnPeriodToday.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val periodDays by viewModel.periodDays.collectAsStateWithLifecycle()
+    val dayLogs by viewModel.dayLogs.collectAsStateWithLifecycle()
     val unfinished by viewModel.unfinishedEntry.collectAsStateWithLifecycle()
     val updatePrompt by UpdateChecker.homePrompt.collectAsStateWithLifecycle()
 
@@ -110,6 +111,7 @@ fun HomeScreen(
                             onMonthChange = { month = it },
                             periodDays = periodDays,
                             predictedDays = predictedDays,
+                            loggedDays = dayLogs.keys,
                             selectedDate = selectedDate,
                             onDayClick = { selectedDate = if (selectedDate == it) null else it }
                         )

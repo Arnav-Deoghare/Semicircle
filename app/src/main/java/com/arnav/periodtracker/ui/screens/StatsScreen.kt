@@ -38,6 +38,7 @@ fun StatsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val prediction by viewModel.prediction.collectAsStateWithLifecycle()
+    val patterns by viewModel.patterns.collectAsStateWithLifecycle()
     val colors = PTheme.colors
 
     GradientBackground {
@@ -75,6 +76,7 @@ fun StatsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                     )
                 }
                 if (prediction.lastStart != null) ComingUp(prediction)
+                PatternsCard(patterns)
                 PeriodList(history, settings.maxPeriodAllowableDays)
                 Spacer(Modifier.height(12.dp))
             }
@@ -131,6 +133,29 @@ private fun ComingUp(prediction: CyclePrediction) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.inkMuted
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatternsCard(patterns: List<String>) {
+    val colors = PTheme.colors
+    GlassCard {
+        Text("Patterns", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        if (patterns.isEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Tap a day on the calendar and add how you feel. After a few cycles, what keeps coming back shows up here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkMuted
+            )
+        }
+        patterns.forEach { pattern ->
+            Row(Modifier.padding(top = 10.dp)) {
+                Box(Modifier.padding(top = 8.dp).size(7.dp).background(colors.ovulatory, CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(pattern, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
             }
         }
     }

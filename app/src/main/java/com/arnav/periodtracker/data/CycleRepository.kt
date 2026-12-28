@@ -50,13 +50,6 @@ class CycleRepository(private val dao: CycleDao) {
         open
     }
 
-    /** Saves the details filled in for a period, leaving its dates alone. Does nothing if it has been deleted since. */
-    suspend fun saveDetails(entry: CycleEntry) = writeLock.withLock {
-        val stored = all().find { it.id == entry.id } ?: return@withLock
-        dao.upsert(stored.copy(flow = entry.flow, symptoms = entry.symptoms, mood = entry.mood, notes = entry.notes))
-        Unit
-    }
-
     /** Saves a period's new dates, leaving its details alone. Does nothing if it has been deleted since. */
     suspend fun saveDates(entry: CycleEntry, maxDays: Int, today: LocalDate = LocalDate.now()) = writeLock.withLock {
         val history = all()

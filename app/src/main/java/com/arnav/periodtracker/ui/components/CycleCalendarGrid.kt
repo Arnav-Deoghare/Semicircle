@@ -43,7 +43,7 @@ private val DAY_SIZE = 38.dp
 /**
  * Month calendar. Logged period days join up into one rounded band, expected days are blue with
  * a dashed outline so a guess never looks like something she logged, today has a dot under the
- * number and the tapped day has a ring.
+ * number, the tapped day has a ring, and a small amber dot at the corner means details were logged.
  *
  * No fertile-window rendering here by design - fertility isn't shown in this app's UI.
  *
@@ -57,6 +57,7 @@ fun CycleCalendarGrid(
     onMonthChange: (YearMonth) -> Unit,
     periodDays: Set<LocalDate>,
     predictedDays: Set<LocalDate>,
+    loggedDays: Set<LocalDate>,
     selectedDate: LocalDate?,
     onDayClick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
@@ -102,6 +103,7 @@ fun CycleCalendarGrid(
                             joinsLeft = joinsLeft,
                             joinsRight = joinsRight,
                             isPredicted = date in predictedDays,
+                            hasDetails = date in loggedDays,
                             isSelected = date == selectedDate,
                             onClick = { onDayClick(date) },
                             modifier = Modifier.weight(1f)
@@ -112,7 +114,7 @@ fun CycleCalendarGrid(
         }
 
         Spacer(Modifier.height(10.dp))
-        CalendarLegend()
+        CalendarLegend(showDetails = loggedDays.isNotEmpty())
     }
 }
 
@@ -151,7 +153,7 @@ private fun WeekdayHeaderRow() {
 }
 
 @Composable
-private fun CalendarLegend() {
+private fun CalendarLegend(showDetails: Boolean) {
     val colors = PTheme.colors
     Row(
         modifier = Modifier.padding(start = 8.dp),
@@ -159,6 +161,7 @@ private fun CalendarLegend() {
     ) {
         LegendItem("Period") { Modifier.background(colors.periodFill, CircleShape) }
         LegendItem("Expected") { Modifier.expectedDay(colors.predictedFill, colors.predictedOutline) }
+        if (showDetails) LegendItem("Details") { Modifier.padding(2.dp).background(colors.ovulatory, CircleShape) }
     }
 }
 
@@ -188,6 +191,7 @@ private fun DayCell(
     joinsLeft: Boolean,
     joinsRight: Boolean,
     isPredicted: Boolean,
+    hasDetails: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -199,6 +203,7 @@ private fun DayCell(
         append(date.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")))
         if (isToday) append(", today")
         if (isPeriod) append(", period day") else if (isPredicted) append(", period expected")
+        if (hasDetails) append(", has details")
     }
 
     Box(
@@ -247,6 +252,17 @@ private fun DayCell(
                         .background(if (isPeriod) colors.onPeriodFill else colors.rose, CircleShape)
                 )
             }
+        }
+        if (hasDetails) {
+            Box(
+                Modifier
+                    .size(DAY_SIZE)
+                    .wrapContentSize(Alignment.TopEnd)
+                    .size(10.dp)
+                    .background(colors.sheet, CircleShape)
+                    .padding(1.5.dp)
+                    .background(colors.ovulatory, CircleShape)
+            )
         }
     }
 }

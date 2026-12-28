@@ -35,7 +35,7 @@ private val pages = listOf(
     ),
     OnboardingPage(
         title = "It learns your rhythm",
-        body = "Solid rose days are logged and dashed blue days are expected. After a couple of cycles, the dates follow your own pattern.",
+        body = "Solid rose days are logged and dashed blue days are expected. After a couple of cycles, the dates follow your own pattern. Add symptoms and mood on any day to spot what keeps coming back.",
         progress = 0.80f
     )
 )

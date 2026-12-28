@@ -35,6 +35,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arnav.periodtracker.data.CycleEntry
+import com.arnav.periodtracker.data.DayLog
 import com.arnav.periodtracker.data.DarkModePreference
 import com.arnav.periodtracker.data.ExportUtil
 import com.arnav.periodtracker.data.SemicircleSettings
@@ -45,6 +46,7 @@ import com.arnav.periodtracker.ui.theme.PTheme
 import com.arnav.periodtracker.updates.UpdateChecker
 import com.arnav.periodtracker.updates.UpdateState
 import com.arnav.periodtracker.viewmodel.CycleViewModel
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -54,6 +56,7 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val prediction by viewModel.prediction.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val dayLogs by viewModel.dayLogs.collectAsStateWithLifecycle()
     val updateState by UpdateChecker.state.collectAsStateWithLifecycle()
 
     GradientBackground {
@@ -119,7 +122,7 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                     }
                 }
 
-                Section("Backup") { BackupRows(viewModel, history) }
+                Section("Backup") { BackupRows(viewModel, history, dayLogs) }
 
                 Section("App updates") { UpdateRows(updateState) }
 
@@ -243,7 +246,7 @@ private fun notificationsAllowed(context: Context): Boolean {
 }
 
 @Composable
-private fun BackupRows(viewModel: CycleViewModel, history: List<CycleEntry>) {
+private fun BackupRows(viewModel: CycleViewModel, history: List<CycleEntry>, dayLogs: Map<LocalDate, DayLog>) {
     val context = LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
     // Opened for any file type below: many file apps don't label a .json file as JSON.
@@ -252,12 +255,13 @@ private fun BackupRows(viewModel: CycleViewModel, history: List<CycleEntry>) {
             status = "Importing"
             viewModel.importFromUri(
                 uri = uri,
-                onSuccess = { added ->
-                    status = when (added) {
-                        0 -> "Everything in that file was already here."
-                        1 -> "Added 1 period."
-                        else -> "Added $added periods."
-                    }
+                onSuccess = { periods, detailDays ->
+                    val added = listOfNotNull(
+                        periods.takeIf { it > 0 }?.let { if (it == 1) "1 period" else "$it periods" },
+                        detailDays.takeIf { it > 0 }?.let { "details for ${days(it)}" }
+                    )
+                    status = if (added.isEmpty()) "Everything in that file was already here."
+                    else "Added ${added.joinToString(" and ")}."
                 },
                 onError = { status = it }
             )
@@ -273,16 +277,16 @@ private fun BackupRows(viewModel: CycleViewModel, history: List<CycleEntry>) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SoftButton(
             "Export",
-            enabled = history.isNotEmpty(),
+            enabled = history.isNotEmpty() || dayLogs.isNotEmpty(),
             onClick = {
-                runCatching { ExportUtil.shareHistoryAsJson(context, history) }
+                runCatching { ExportUtil.shareBackup(context, history, dayLogs) }
                     .onFailure { status = "Couldn't make the backup file. Please try again." }
             },
             modifier = Modifier.weight(1f)
         )
         SoftButton("Import", onClick = { picker.launch("*/*") }, modifier = Modifier.weight(1f))
     }
-    StatusText(status ?: "Importing adds to what's here. Periods already logged are skipped.")
+    StatusText(status ?: "Importing adds to what's here. Anything already logged is skipped.")
 }
 
 @Composable

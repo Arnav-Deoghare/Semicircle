@@ -61,34 +61,6 @@ class CycleRepositoryTest {
         assertEquals(daysAgo(13), dao.rows.getValue(1).endDate)
     }
 
-    @Test fun `details can be saved on an entry whose old dates break the rules`() = runBlocking {
-        val future = CycleEntry(id = 1, startDate = today.plusDays(3))
-        val dao = FakeDao(future)
-        CycleRepository(dao).saveDetails(future.copy(notes = "hi"))
-        assertEquals("hi", dao.rows.getValue(1).notes)
-    }
-
-    @Test fun `details saved just after a delete don't bring the period back`() = runBlocking {
-        val entry = CycleEntry(id = 1, startDate = daysAgo(3))
-        val dao = FakeDao(entry)
-        val repo = CycleRepository(dao)
-        repo.deleteEntry(entry)
-        repo.saveDetails(entry.copy(notes = "late"))
-        assertEquals(0, dao.rows.size)
-    }
-
-    @Test fun `details saved just after the period ended keep the new dates`() = runBlocking {
-        val shown = CycleEntry(id = 1, startDate = daysAgo(8))
-        val dao = FakeDao(shown)
-        val repo = CycleRepository(dao)
-        repo.endPeriod(daysAgo(4), today)
-        repo.saveDates(shown.copy(startDate = daysAgo(9), endDate = daysAgo(4)), 10, today)
-        repo.saveDetails(shown.copy(symptoms = listOf("Cramps")))
-        assertEquals(
-            CycleEntry(id = 1, startDate = daysAgo(9), endDate = daysAgo(4), symptoms = listOf("Cramps")), dao.rows[1]
-        )
-    }
-
     @Test fun `changing dates keeps details saved in the meantime`() = runBlocking {
         val shown = CycleEntry(id = 1, startDate = daysAgo(8))
         val dao = FakeDao(shown.copy(notes = "just saved"))

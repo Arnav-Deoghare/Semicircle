@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arnav.periodtracker.data.*
 import com.arnav.periodtracker.notifications.ReminderScheduler
+import com.arnav.periodtracker.widget.CountdownWidget
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -13,6 +14,7 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = AppDatabase.get(app)
     private val repo = CycleRepository(db.cycleDao())
+    private val dayLogRepo = DayLogRepository(db.dayLogDao())
     private val settingsRepo = SettingsRepository(app)
 
     // Filled in by loadSavedData(); until isLoaded is true these hold placeholders.
@@ -22,11 +24,15 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
     private val _history = MutableStateFlow<List<CycleEntry>>(emptyList())
     val history: StateFlow<List<CycleEntry>> = _history.asStateFlow()
 
+    /** Everything logged for a single day, by date. */
+    private val _dayLogs = MutableStateFlow<Map<LocalDate, DayLog>>(emptyMap())
+    val dayLogs: StateFlow<Map<LocalDate, DayLog>> = _dayLogs.asStateFlow()
+
     /** Turns true only once every value in this class comes from what's saved on the phone. */
     private val _isLoaded = MutableStateFlow(false)
     val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
-    // Everything below is worked out from settings, history and today's date by recalculate().
+    // Everything below is worked out from settings, history, day logs and today's date by recalculate().
 
     // Prediction factors in both the learned cycle length AND the learned period length
     // (falling back to the settings default for period length until periods have been logged).
@@ -47,6 +53,10 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
     private val _isOnPeriodToday = MutableStateFlow(false)
     val isOnPeriodToday: StateFlow<Boolean> = _isOnPeriodToday.asStateFlow()
 
+    /** Sentences such as "Cramps usually start on day 1 of your period." Empty until there's enough to go on. */
+    private val _patterns = MutableStateFlow<List<String>>(emptyList())
+    val patterns: StateFlow<List<String>> = _patterns.asStateFlow()
+
     /** Forgotten periods that starting a new one ended automatically, by the new entry's id, so undo can reopen them. */
     private val closedByStart = mutableMapOf<Long, List<CycleEntry>>()
 
@@ -64,11 +74,13 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadSavedData() {
         viewModelScope.launch {
-            combine(settingsRepo.settings, repo.observeAll()) { s, h -> s to h }.collect { (s, h) ->
+            combine(settingsRepo.settings, repo.observeAll(), dayLogRepo.observeAll(), ::Triple).collect { (s, h, logs) ->
                 _settings.value = s
                 _history.value = h
+                _dayLogs.value = logs.associateBy { it.date }
                 recalculate()
                 _isLoaded.value = true
+                CountdownWidget.refresh(getApplication())
             }
         }
         // The date may have changed while the app was in the background, so recalculate each
@@ -85,6 +97,7 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
         _stats.value = Predictor.computeStats(h, s.avgCycleLength)
         _periodDays.value = PeriodRules.periodDays(h, s.maxPeriodAllowableDays)
         _unfinishedEntry.value = PeriodRules.unfinishedEntry(h, s.maxPeriodAllowableDays)
+        _patterns.value = Patterns.find(h, _dayLogs.value.values, s.maxPeriodAllowableDays)
         _isOnPeriodToday.value = PeriodRules.entryOn(h, LocalDate.now(), s.maxPeriodAllowableDays) != null
     }
 
@@ -112,14 +125,21 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undoEndPeriod(preEndSnapshot: CycleEntry) = save { repo.restoreEndDates(listOf(preEndSnapshot)) }
 
-    /** Saves a period's details (flow, symptoms, mood, notes). Its dates aren't touched. */
-    fun saveDetails(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) { repo.saveDetails(entry) }
-
     /** Saves a period's dates. If they aren't allowed, nothing is saved and [onError] gets a message to show. */
     fun saveDates(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) {
         repo.saveDates(entry, settingsRepo.settings.first().maxPeriodAllowableDays)
     }
 
+    /** Saves what was logged for one day. Clearing everything removes the day's log. */
+    fun saveDayLog(log: DayLog, onError: (String) -> Unit = {}) = viewModelScope.launch {
+        try {
+            dayLogRepo.save(log)
+        } catch (e: InvalidPeriodException) {
+            onError(e.problem.message)
+        }
+    }
+
+    /** Deletes a period. What was logged for its days stays. */
     fun deleteEntry(entry: CycleEntry) = save {
         repo.deleteEntry(entry)?.let { deleted[it.id] = it }
     }
@@ -132,20 +152,21 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSettings(transform: (SemicircleSettings) -> SemicircleSettings) = save { settingsRepo.update(transform) }
 
     /**
-     * Imports a previously exported backup file. Reports how many periods were added (ones already
-     * logged are skipped), or a plain-English message on failure.
+     * Imports a previously exported backup file. Reports how many periods and days were added
+     * (ones already logged are skipped), or a plain-English message on failure.
      */
-    fun importFromUri(uri: android.net.Uri, onSuccess: (count: Int) -> Unit, onError: (String) -> Unit) =
+    fun importFromUri(uri: android.net.Uri, onSuccess: (periods: Int, days: Int) -> Unit, onError: (String) -> Unit) =
         viewModelScope.launch {
             val result = kotlin.runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    ExportUtil.importFromJson(getApplication(), uri)
+                    ExportUtil.readBackup(getApplication(), uri)
                 }
             }
-            result.onSuccess { entries ->
-                val added = repo.importEntries(entries)
+            result.onSuccess { backup ->
+                val periods = repo.importEntries(backup.entries)
+                val days = dayLogRepo.import(backup.dayLogs)
                 ReminderScheduler.reschedule(getApplication())
-                onSuccess(added)
+                onSuccess(periods, days)
             }.onFailure { e ->
                 onError(e.message ?: "Couldn't import that file.")
             }
