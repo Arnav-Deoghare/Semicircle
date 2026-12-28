@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Four concentric semicircles, arched, largest/lightest to smallest/deepest pink -->
+    <path
+        android:fillColor="#FFD6E8"
+        android:pathData="M20,64 A34,34 0 0 1 88,64 Z" />
+    <path
+        android:fillColor="#F7A8C4"
+        android:pathData="M28,64 A26,26 0 0 1 80,64 Z" />
+    <path
+        android:fillColor="#E8749C"
+        android:pathData="M36,64 A18,18 0 0 1 72,64 Z" />
+    <path
+        android:fillColor="#D6668A"
+        android:pathData="M44,64 A10,10 0 0 1 64,64 Z" />
+</vector>
