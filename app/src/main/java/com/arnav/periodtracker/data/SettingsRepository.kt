@@ -1,6 +1,7 @@
 package com.arnav.periodtracker.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -17,32 +18,33 @@ enum class DarkModePreference { SYSTEM, LIGHT, DARK }
 data class SemicircleSettings(
     val avgCycleLength: Int = 28,          // days between period starts, used until we have real history
     val defaultPeriodLength: Int = 5,      // fallback only - once periods are logged, this is learned automatically
-    val remindersEnabled: Boolean = true,
+    val periodReminders: Boolean = true,
+    val phaseReminders: Boolean = true,
+    val reminderMinuteOfDay: Int = 9 * 60, // when reminders arrive, in minutes after midnight
     val reminderDaysBefore: Int = 2,       // notify this many days before predicted start
-    val herName: String = "",              // optional, set in Settings; use [who] and [whose] for text, since it can be blank
+    val herName: String = "",              // optional, set in Settings
     val onboardingComplete: Boolean = false,
     val darkModePreference: DarkModePreference = DarkModePreference.SYSTEM,
     val maxPeriodAllowableDays: Int = 10    // a period with no end date counts as ongoing for this many days, then as "forgot to end it"
-) {
-    /** How to start a sentence about her: her name, or "She" if none is set. */
-    val who: String get() = herName.trim().ifEmpty { "She" }
+)
 
-    /** The possessive form: "Name's", or "Her" if no name is set. */
-    val whose: String get() = herName.trim().let { if (it.isEmpty()) "Her" else "$it's" }
+private object Keys {
+    val AVG_CYCLE = intPreferencesKey("avg_cycle_length")
+    val DEFAULT_PERIOD = intPreferencesKey("default_period_length")
+    val PERIOD_REMINDERS = booleanPreferencesKey("period_reminders")
+    val PHASE_REMINDERS = booleanPreferencesKey("phase_reminders")
+    val REMINDER_MINUTE = intPreferencesKey("reminder_minute_of_day")
+    val REMINDER_DAYS = intPreferencesKey("reminder_days_before")
+    val HER_NAME = stringPreferencesKey("her_name")
+    val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+    val DARK_MODE = stringPreferencesKey("dark_mode_preference")
+    val MAX_PERIOD_DAYS = intPreferencesKey("max_period_allowable_days")
+
+    // The single switch older versions had. Only read, as the starting value of the two above.
+    val OLD_REMINDERS_ON = booleanPreferencesKey("reminders_enabled")
 }
 
 class SettingsRepository(private val context: Context) {
-
-    private object Keys {
-        val AVG_CYCLE = intPreferencesKey("avg_cycle_length")
-        val DEFAULT_PERIOD = intPreferencesKey("default_period_length")
-        val REMINDERS_ON = booleanPreferencesKey("reminders_enabled")
-        val REMINDER_DAYS = intPreferencesKey("reminder_days_before")
-        val HER_NAME = stringPreferencesKey("her_name")
-        val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
-        val DARK_MODE = stringPreferencesKey("dark_mode_preference")
-        val MAX_PERIOD_DAYS = intPreferencesKey("max_period_allowable_days")
-    }
 
     val settings: Flow<SemicircleSettings> = context.dataStore.data.map { prefs -> prefs.toSettings() }
 
@@ -52,7 +54,9 @@ class SettingsRepository(private val context: Context) {
             val updated = transform(current)
             prefs[Keys.AVG_CYCLE] = updated.avgCycleLength
             prefs[Keys.DEFAULT_PERIOD] = updated.defaultPeriodLength
-            prefs[Keys.REMINDERS_ON] = updated.remindersEnabled
+            prefs[Keys.PERIOD_REMINDERS] = updated.periodReminders
+            prefs[Keys.PHASE_REMINDERS] = updated.phaseReminders
+            prefs[Keys.REMINDER_MINUTE] = updated.reminderMinuteOfDay
             prefs[Keys.REMINDER_DAYS] = updated.reminderDaysBefore
             prefs[Keys.HER_NAME] = updated.herName
             prefs[Keys.ONBOARDING_COMPLETE] = updated.onboardingComplete
@@ -60,20 +64,22 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.MAX_PERIOD_DAYS] = updated.maxPeriodAllowableDays
         }
     }
+}
 
-    private fun androidx.datastore.preferences.core.Preferences.toSettings(): SemicircleSettings {
-        val default = SemicircleSettings()
-        return SemicircleSettings(
-            avgCycleLength = this[Keys.AVG_CYCLE] ?: default.avgCycleLength,
-            defaultPeriodLength = this[Keys.DEFAULT_PERIOD] ?: default.defaultPeriodLength,
-            remindersEnabled = this[Keys.REMINDERS_ON] ?: default.remindersEnabled,
-            reminderDaysBefore = this[Keys.REMINDER_DAYS] ?: default.reminderDaysBefore,
-            herName = this[Keys.HER_NAME] ?: default.herName,
-            onboardingComplete = this[Keys.ONBOARDING_COMPLETE] ?: default.onboardingComplete,
-            darkModePreference = this[Keys.DARK_MODE]?.let {
-                runCatching { DarkModePreference.valueOf(it) }.getOrDefault(default.darkModePreference)
-            } ?: default.darkModePreference,
-            maxPeriodAllowableDays = this[Keys.MAX_PERIOD_DAYS] ?: default.maxPeriodAllowableDays
-        )
-    }
+internal fun Preferences.toSettings(): SemicircleSettings {
+    val default = SemicircleSettings()
+    return SemicircleSettings(
+        avgCycleLength = this[Keys.AVG_CYCLE] ?: default.avgCycleLength,
+        defaultPeriodLength = this[Keys.DEFAULT_PERIOD] ?: default.defaultPeriodLength,
+        periodReminders = this[Keys.PERIOD_REMINDERS] ?: this[Keys.OLD_REMINDERS_ON] ?: default.periodReminders,
+        phaseReminders = this[Keys.PHASE_REMINDERS] ?: this[Keys.OLD_REMINDERS_ON] ?: default.phaseReminders,
+        reminderMinuteOfDay = (this[Keys.REMINDER_MINUTE] ?: default.reminderMinuteOfDay).coerceIn(0, 24 * 60 - 1),
+        reminderDaysBefore = this[Keys.REMINDER_DAYS] ?: default.reminderDaysBefore,
+        herName = this[Keys.HER_NAME] ?: default.herName,
+        onboardingComplete = this[Keys.ONBOARDING_COMPLETE] ?: default.onboardingComplete,
+        darkModePreference = this[Keys.DARK_MODE]?.let {
+            runCatching { DarkModePreference.valueOf(it) }.getOrDefault(default.darkModePreference)
+        } ?: default.darkModePreference,
+        maxPeriodAllowableDays = this[Keys.MAX_PERIOD_DAYS] ?: default.maxPeriodAllowableDays
+    )
 }

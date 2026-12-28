@@ -50,23 +50,43 @@ class CycleRepository(private val dao: CycleDao) {
         open
     }
 
-    /** Saves an edited entry. Dates are only checked when they changed, so details can always be saved. */
-    suspend fun updateEntry(entry: CycleEntry, maxDays: Int, today: LocalDate = LocalDate.now()) = writeLock.withLock {
-        val history = all()
-        val stored = history.find { it.id == entry.id }
-        if (stored == null || stored.startDate != entry.startDate || stored.endDate != entry.endDate) {
-            PeriodRules.checkDates(history, entry, maxDays, today)?.let { throw InvalidPeriodException(it) }
-        }
-        dao.upsert(entry)
+    /** Saves the details filled in for a period, leaving its dates alone. Does nothing if it has been deleted since. */
+    suspend fun saveDetails(entry: CycleEntry) = writeLock.withLock {
+        val stored = all().find { it.id == entry.id } ?: return@withLock
+        dao.upsert(stored.copy(flow = entry.flow, symptoms = entry.symptoms, mood = entry.mood, notes = entry.notes))
         Unit
     }
 
-    /** Puts entries back exactly as they were, for undo. */
-    suspend fun restore(entries: List<CycleEntry>) = writeLock.withLock {
-        entries.forEach { dao.upsert(it) }
+    /** Saves a period's new dates, leaving its details alone. Does nothing if it has been deleted since. */
+    suspend fun saveDates(entry: CycleEntry, maxDays: Int, today: LocalDate = LocalDate.now()) = writeLock.withLock {
+        val history = all()
+        val stored = history.find { it.id == entry.id } ?: return@withLock
+        val changed = stored.copy(startDate = entry.startDate, endDate = entry.endDate)
+        PeriodRules.checkDates(history, changed, maxDays, today)?.let { throw InvalidPeriodException(it) }
+        dao.upsert(changed)
+        Unit
     }
 
-    suspend fun deleteEntry(entry: CycleEntry) = writeLock.withLock { dao.delete(entry) }
+    /** Gives periods back the end dates they had, for undo. Skips any that have been deleted since. */
+    suspend fun restoreEndDates(entries: List<CycleEntry>) = writeLock.withLock {
+        val history = all()
+        entries.forEach { old ->
+            history.find { it.id == old.id }?.let { dao.upsert(it.copy(endDate = old.endDate)) }
+        }
+    }
+
+    /** Returns the entry as it was stored, for undo. Null if it was already gone. */
+    suspend fun deleteEntry(entry: CycleEntry): CycleEntry? = writeLock.withLock {
+        all().find { it.id == entry.id }?.also { dao.delete(it) }
+    }
+
+    /** Puts a deleted entry back, unless something else has been logged on its dates since. */
+    suspend fun undoDelete(entry: CycleEntry, maxDays: Int, today: LocalDate = LocalDate.now()) = writeLock.withLock {
+        val overlaps = PeriodRules.checkDates(all(), entry, maxDays, today) == DateProblem.OVERLAPS
+        if (overlaps) throw InvalidPeriodException(DateProblem.OVERLAPS)
+        dao.upsert(entry)
+        Unit
+    }
 
     /**
      * Adds backed-up periods that aren't already here and returns how many were added. Anything

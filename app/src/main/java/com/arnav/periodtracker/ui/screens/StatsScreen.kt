@@ -17,10 +17,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arnav.periodtracker.data.CycleEntry
+import com.arnav.periodtracker.data.CyclePrediction
+import com.arnav.periodtracker.data.lastCoveredDay
 import com.arnav.periodtracker.ui.components.GlassCard
 import com.arnav.periodtracker.ui.components.GradientBackground
 import com.arnav.periodtracker.ui.components.ScreenHeader
 import com.arnav.periodtracker.ui.components.days
+import com.arnav.periodtracker.ui.components.startText
 import com.arnav.periodtracker.ui.theme.PTheme
 import com.arnav.periodtracker.viewmodel.CycleViewModel
 import java.time.LocalDate
@@ -34,6 +37,7 @@ fun StatsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val prediction by viewModel.prediction.collectAsStateWithLifecycle()
     val colors = PTheme.colors
 
     GradientBackground {
@@ -52,7 +56,7 @@ fun StatsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                         Text("Nothing here yet", style = MaterialTheme.typography.titleMedium, color = colors.ink)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Once the first period is logged on the calendar, cycle and period lengths show up here.",
+                            "Once your first period is logged on the calendar, cycle and period lengths show up here.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkMuted
                         )
@@ -70,7 +74,8 @@ fun StatsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                         "Needs one finished period", Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-                PeriodList(history)
+                if (prediction.lastStart != null) ComingUp(prediction)
+                PeriodList(history, settings.maxPeriodAllowableDays)
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -100,9 +105,40 @@ private fun AverageCard(title: String, average: Int?, shortest: Int?, longest: I
     }
 }
 
+@Composable
+private fun ComingUp(prediction: CyclePrediction) {
+    val colors = PTheme.colors
+    GlassCard {
+        Text("Coming up", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        Text(
+            "When your next periods should start",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.inkMuted
+        )
+        prediction.upcoming.forEach { period ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp).semantics(mergeDescendants = true) { },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(period.startText(), style = MaterialTheme.typography.bodyLarge, color = colors.ink, modifier = Modifier.weight(1f))
+                val away = ChronoUnit.DAYS.between(LocalDate.now(), period.start).toInt()
+                Text(
+                    when {
+                        away > 0 -> "in ${days(away)}"
+                        prediction.daysLate > 0 -> "${days(prediction.daysLate)} late"
+                        else -> "any day now"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkMuted
+                )
+            }
+        }
+    }
+}
+
 /** One row per period, newest first, with a bar as long as the cycle that followed it. */
 @Composable
-private fun PeriodList(history: List<CycleEntry>) {
+private fun PeriodList(history: List<CycleEntry>, maxDays: Int) {
     val colors = PTheme.colors
     val sorted = remember(history) { history.sortedByDescending { it.startDate } }
     val today = LocalDate.now()
@@ -125,12 +161,19 @@ private fun PeriodList(history: List<CycleEntry>) {
                 Spacer(Modifier.height(12.dp))
             }
             val cycle = cycleLengths[i]
-            val period = entry.endDate?.let { ChronoUnit.DAYS.between(entry.startDate, it).toInt() + 1 }
+            // A period with no end is either still going on or was never ended.
+            val isOngoing = entry.endDate == null && entry.lastCoveredDay(today, maxDays) == today
+            val period = (entry.endDate ?: today.takeIf { isOngoing })
+                ?.let { ChronoUnit.DAYS.between(entry.startDate, it).toInt() + 1 }
             Column(Modifier.semantics(mergeDescendants = true) { }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val year = if (entry.startDate.year == today.year) "" else ", ${entry.startDate.year}"
                     Text(
-                        "${entry.startDate.format(SHORT_DATE)} to ${entry.endDate?.format(SHORT_DATE) ?: "now"}$year",
+                        when {
+                            entry.endDate != null -> "${entry.startDate.format(SHORT_DATE)} to ${entry.endDate.format(SHORT_DATE)}$year"
+                            isOngoing -> "${entry.startDate.format(SHORT_DATE)} to now$year"
+                            else -> "${entry.startDate.format(SHORT_DATE)}$year, end not logged"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.ink,
                         modifier = Modifier.weight(1f)
@@ -160,7 +203,7 @@ private fun PeriodList(history: List<CycleEntry>) {
                 }
                 if (period != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text("${days(period)} of period", style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+                    Text(if (isOngoing) "${days(period)} so far" else "${days(period)} of period", style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
                 }
             }
         }

@@ -25,6 +25,7 @@ import com.arnav.periodtracker.data.PeriodRules
 import com.arnav.periodtracker.data.lastCoveredDay
 import com.arnav.periodtracker.ui.theme.PTheme
 import com.arnav.periodtracker.viewmodel.CycleViewModel
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -151,18 +152,17 @@ fun DateDetailPanel(
                 }
                 when (section) {
                     PanelSection.NONE -> Unit
-                    PanelSection.DETAILS -> DetailsEditor(entry) { updated ->
-                        viewModel.logDetails(updated) { error = it }
-                        section = PanelSection.NONE
+                    PanelSection.DETAILS -> key(entry.id) {
+                        DetailsEditor(entry) { updated -> viewModel.saveDetails(updated) { error = it } }
                     }
                     PanelSection.DATES -> DatesEditor(
                         entry = entry,
                         history = history,
                         maxDays = maxDays,
-                        onSave = { updated -> viewModel.logDetails(updated) { error = it } },
+                        onSave = { updated -> viewModel.saveDates(updated) { error = it } },
                         onDelete = {
                             viewModel.deleteEntry(entry)
-                            onShowUndo("Period deleted") { viewModel.logDetails(entry) }
+                            onShowUndo("Period deleted") { viewModel.undoDelete(entry) }
                             onDismiss()
                         }
                     )
@@ -203,10 +203,19 @@ private fun statusFor(
             else -> "Day $day, longer than usual"
         }
     }
-    if (date > today) return if (isPredicted) "Period expected" else "Upcoming"
+    if (date > today) {
+        val couldStart = prediction.upcoming.find { date in it.earliestStart..it.latestStart }
+        return when {
+            couldStart != null && couldStart.isRange && date != couldStart.start ->
+                "Could start here, most likely ${couldStart.start.format(SHORT_DATE)}"
+            isPredicted -> "Period expected"
+            else -> "Upcoming"
+        }
+    }
     if (date < today || prediction.lastStart == null) return "No period logged"
     return when {
         prediction.daysLate > 0 -> "Period is ${days(prediction.daysLate)} late"
+        prediction.daysUntilNextPeriod <= 0 && prediction.upcoming.first().isRange -> "Could start any day now"
         prediction.daysUntilNextPeriod == 0 -> "Period due today"
         else -> "${days(prediction.daysUntilNextPeriod)} until start"
     }
@@ -217,13 +226,17 @@ internal fun days(count: Int) = if (count == 1) "1 day" else "$count days"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsEditor(entry: CycleEntry, onSave: (CycleEntry) -> Unit) {
-    var flow by remember(entry) { mutableStateOf(entry.flow) }
-    var mood by remember(entry) { mutableStateOf(entry.mood ?: "") }
-    var notes by remember(entry) { mutableStateOf(entry.notes) }
-    var symptoms by remember(entry) { mutableStateOf(entry.symptoms.toSet()) }
+    var flow by remember { mutableStateOf(entry.flow) }
+    var mood by remember { mutableStateOf(entry.mood ?: "") }
+    var notes by remember { mutableStateOf(entry.notes) }
+    var symptoms by remember { mutableStateOf(entry.symptoms.toSet()) }
+
+    AutoSave(listOf(flow, mood, notes, symptoms)) {
+        onSave(entry.copy(flow = flow, mood = mood.trim().ifBlank { null }, notes = notes.trim(), symptoms = symptoms.toList()))
+    }
 
     Text(
-        "These are saved for the whole period.",
+        "Saved as you go, for the whole period.",
         style = MaterialTheme.typography.bodySmall,
         color = PTheme.colors.inkMuted
     )
@@ -274,15 +287,28 @@ private fun DetailsEditor(entry: CycleEntry, onSave: (CycleEntry) -> Unit) {
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth()
     )
+}
 
-    Spacer(Modifier.height(14.dp))
-    SoftButton(
-        "Save details",
-        onClick = {
-            onSave(entry.copy(flow = flow, mood = mood.trim().ifBlank { null }, notes = notes.trim(), symptoms = symptoms.toList()))
-        },
-        modifier = Modifier.fillMaxWidth()
-    )
+/**
+ * Saves shortly after [values] stop changing, and straight away when the editor closes, so
+ * nothing is lost by tapping another day.
+ */
+@Composable
+private fun AutoSave(values: List<Any>, save: () -> Unit) {
+    val currentSave by rememberUpdatedState(save)
+    val currentValues by rememberUpdatedState(values)
+    var saved by remember { mutableStateOf(values) }
+
+    fun saveIfChanged() {
+        if (saved == currentValues) return
+        saved = currentValues
+        currentSave()
+    }
+    LaunchedEffect(values) {
+        delay(400)
+        saveIfChanged()
+    }
+    DisposableEffect(Unit) { onDispose { saveIfChanged() } }
 }
 
 @Composable
@@ -300,9 +326,9 @@ private fun DatesEditor(
     onSave: (CycleEntry) -> Unit,
     onDelete: () -> Unit
 ) {
-    var editingStart by remember(entry) { mutableStateOf(false) }
-    var editingEnd by remember(entry) { mutableStateOf(false) }
-    var confirmingDelete by remember(entry) { mutableStateOf(false) }
+    var editingStart by remember(entry.id) { mutableStateOf(false) }
+    var editingEnd by remember(entry.id) { mutableStateOf(false) }
+    var confirmingDelete by remember(entry.id) { mutableStateOf(false) }
     val today = LocalDate.now()
 
     fun allowed(candidate: CycleEntry) = PeriodRules.checkDates(history, candidate, maxDays) == null

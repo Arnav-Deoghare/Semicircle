@@ -90,11 +90,11 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    TopBar(onOpenSettings, onOpenStats)
+                    TopBar(settings.herName, onOpenSettings, onOpenStats)
 
                     updatePrompt?.let { if (it !is UpdateState.Available) UpdateCard(it) }
 
-                    CycleHero(isOnPeriod, prediction, history, settings.herName)
+                    CycleHero(isOnPeriod, prediction, history)
 
                     unfinished?.let { entry ->
                         UnfinishedPeriodCard(entry, onSetEnd = { endingUnfinished = entry })
@@ -157,7 +157,7 @@ fun HomeScreen(
 
     endingUnfinished?.let { entry ->
         EndDatePicker(entry, history, settings.maxPeriodAllowableDays, onDismiss = { endingUnfinished = null }) { end ->
-            viewModel.logDetails(entry.copy(endDate = end)) { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+            viewModel.saveDates(entry.copy(endDate = end)) { problem -> scope.launch { snackbar.showSnackbar(problem) } }
             endingUnfinished = null
         }
     }
@@ -165,23 +165,23 @@ fun HomeScreen(
     (updatePrompt as? UpdateState.Available)?.let { UpdateDialog(it) }
 }
 
-/** Every day the next period is expected to cover. Once it's late, only the day it was due is kept. */
+/** Every day the next few periods are expected to cover. Once one is late, only the day it was due is kept. */
 private fun predictedDays(prediction: CyclePrediction, periodDays: Set<LocalDate>): Set<LocalDate> {
     if (prediction.lastStart == null) return emptySet() // nothing logged, so nothing to go on
-    val start = prediction.nextPredictedStart
-    val length = if (prediction.daysLate > 0) 1 else prediction.avgPeriodLengthUsed
-    return (0 until length).map { start.plusDays(it.toLong()) }.toSet() - periodDays
+    return prediction.upcoming.flatMapIndexed { i, period ->
+        if (i == 0 && prediction.daysLate > 0) listOf(period.start) else period.days()
+    }.toSet() - periodDays
 }
 
 @Composable
-private fun TopBar(onOpenSettings: () -> Unit, onOpenStats: () -> Unit) {
+private fun TopBar(name: String, onOpenSettings: () -> Unit, onOpenStats: () -> Unit) {
     val colors = PTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Semicircle", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+            Text(if (name.isBlank()) "Semicircle" else "Hi, $name", style = MaterialTheme.typography.headlineSmall, color = colors.ink)
             Text(
                 LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
                 style = MaterialTheme.typography.bodyMedium,
@@ -199,23 +199,23 @@ private fun TopBar(onOpenSettings: () -> Unit, onOpenStats: () -> Unit) {
 
 /** Where she is in her cycle right now. Always about today, whatever day is tapped below. */
 @Composable
-private fun CycleHero(isOnPeriod: Boolean, prediction: CyclePrediction, history: List<CycleEntry>, name: String) {
+private fun CycleHero(isOnPeriod: Boolean, prediction: CyclePrediction, history: List<CycleEntry>) {
     val colors = PTheme.colors
     val dayOfCycle = prediction.currentDayOfCycle
     val cycleLength = prediction.avgCycleLengthUsed
-    val whose = if (name.isBlank()) "the" else "$name's"
 
     if (dayOfCycle == null) {
         CycleArc(segments = emptyList(), progress = null, glow = colors.menstrual) {
             HeroText(
                 top = { PhaseLabel(Icons.Filled.WaterDrop, "Ready when you are", colors.rose) },
                 headline = "Hello",
-                below = "Tap the day $whose last period started"
+                below = "Tap the day your last period started"
             )
         }
         return
     }
 
+    val next = prediction.upcoming.first()
     val isLate = prediction.daysLate > 0
     val phase = if (isOnPeriod) CyclePhase.MENSTRUAL else prediction.currentPhase
     val accent = phase?.let { colors.forPhase(it) } ?: colors.menstrual
@@ -233,7 +233,7 @@ private fun CycleHero(isOnPeriod: Boolean, prediction: CyclePrediction, history:
                     HeroText(
                         top = { PhaseLabel(phase ?: CyclePhase.MENSTRUAL) },
                         headline = "Day ${ChronoUnit.DAYS.between(start, LocalDate.now()) + 1}",
-                        below = "of $whose period"
+                        below = "of your period"
                     )
                 }
                 isLate -> HeroText(
@@ -241,24 +241,29 @@ private fun CycleHero(isOnPeriod: Boolean, prediction: CyclePrediction, history:
                     headline = days(prediction.daysLate),
                     below = "past the expected date"
                 )
+                days <= 0 && next.isRange -> HeroText(
+                    top = { phase?.let { PhaseLabel(it) } },
+                    headline = "Any day",
+                    below = "your period could start now"
+                )
                 days <= 0 -> HeroText(
                     top = { phase?.let { PhaseLabel(it) } },
                     headline = "Today",
-                    below = "${whose.replaceFirstChar { it.uppercase() }} period is due"
+                    below = "Your period is due"
                 )
                 else -> HeroText(
                     top = { phase?.let { PhaseLabel(it) } },
                     headline = days(days),
-                    below = "until $whose next period"
+                    below = if (next.isRange) "until your next period, roughly" else "until your next period"
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
             when {
-                isLate -> "Was expected ${prediction.nextPredictedStart.format(SHORT_DATE)}. Being a few days off is common."
-                isOnPeriod -> "Next one expected ${prediction.nextPredictedStart.format(SHORT_DATE)}"
-                else -> "Cycle day $dayOfCycle of about $cycleLength, next expected ${prediction.nextPredictedStart.format(SHORT_DATE)}"
+                isLate -> "Was expected ${next.startText()}. Being a few days off is common."
+                isOnPeriod -> "Next one expected ${next.startText()}"
+                else -> "Cycle day $dayOfCycle of about $cycleLength, next expected ${next.startText()}"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = colors.inkMuted,

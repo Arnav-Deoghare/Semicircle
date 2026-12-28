@@ -2,6 +2,8 @@ package com.arnav.periodtracker.data
 
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 enum class CyclePhase(val label: String, val blurb: String) {
     MENSTRUAL("Menstrual", "Period phase"),
@@ -10,9 +12,21 @@ enum class CyclePhase(val label: String, val blurb: String) {
     LUTEAL("Luteal", "Energy winding down")
 }
 
+/**
+ * One expected period. Cycles vary, so it may begin any day from [earliestStart] to
+ * [latestStart]; both equal [start] when cycles are regular or there's too little history to tell.
+ */
+data class ExpectedPeriod(
+    val start: LocalDate,
+    val end: LocalDate,
+    val earliestStart: LocalDate,
+    val latestStart: LocalDate
+)
+
 data class CyclePrediction(
     val lastStart: LocalDate?,
     val nextPredictedStart: LocalDate,
+    val upcoming: List<ExpectedPeriod>,   // the next few periods, nearest first; the first may be overdue. Empty if no history yet
     val fertileWindowStart: LocalDate,
     val fertileWindowEnd: LocalDate,
     val ovulationDay: LocalDate,
@@ -21,7 +35,7 @@ data class CyclePrediction(
     val periodLengthIsLearned: Boolean,   // true once we have real logged data, false while using the settings default
     val currentDayOfCycle: Int?,          // null if no history yet
     val daysUntilNextPeriod: Int,
-    val daysLate: Int,                    // days past the predicted start; 0 when not late or while a period is on
+    val daysLate: Int,                    // days past the latest expected start; 0 when not late or while a period is on
     val currentPhase: CyclePhase?,        // null if no history yet, or while the next period is late
     val isLatestCycleIrregular: Boolean,  // true if the most recent completed cycle deviated a lot from her usual pattern
     val latestCycleLength: Int?           // length of the most recent completed cycle, if there is one
@@ -67,6 +81,14 @@ object Predictor {
     /** Longer "periods" were most likely ended late, so they don't count towards the usual length. */
     private const val MAX_PLAUSIBLE_PERIOD_DAYS = 15
 
+    private const val UPCOMING_PERIODS = 3
+
+    /** Fewer past cycles than this say too little about how much hers vary. */
+    private const val MIN_CYCLES_FOR_RANGE = 3
+
+    /** A wider range than this many days either side isn't useful to plan around. */
+    private const val MAX_RANGE_DAYS = 10
+
     fun predict(
         history: List<CycleEntry>,
         fallbackAvgCycleLength: Int,
@@ -79,7 +101,8 @@ object Predictor {
         val lastStart = latest?.startDate
 
         val cycleGaps = cycleGaps(sorted)
-        val avgCycleLength = withoutMissedPeriods(cycleGaps, fallbackAvgCycleLength).takeLast6Average() ?: fallbackAvgCycleLength
+        val usableGaps = withoutMissedPeriods(cycleGaps, fallbackAvgCycleLength)
+        val avgCycleLength = usableGaps.takeLast6Average() ?: fallbackAvgCycleLength
         val learnedPeriodLength = computeAveragePeriodLength(sorted)
         val avgPeriodLength = learnedPeriodLength ?: fallbackAvgPeriodLength
 
@@ -94,7 +117,10 @@ object Predictor {
         val daysUntil = ChronoUnit.DAYS.between(today, nextStart).toInt()
 
         val isOnPeriod = PeriodRules.entryOn(sorted, today, maxPeriodDays, today) != null
-        val daysLate = if (lastStart == null || isOnPeriod) 0 else (-daysUntil).coerceAtLeast(0)
+        val upcoming = if (lastStart == null) emptyList() else
+            upcomingPeriods(nextStart, avgCycleLength, avgPeriodLength, variation(usableGaps), today)
+        val daysLate = if (upcoming.isEmpty() || isOnPeriod) 0 else
+            ChronoUnit.DAYS.between(upcoming.first().latestStart, today).toInt().coerceAtLeast(0)
 
         val phase = when {
             latest == null || currentDay == null -> null
@@ -114,6 +140,7 @@ object Predictor {
         return CyclePrediction(
             lastStart = lastStart,
             nextPredictedStart = nextStart,
+            upcoming = upcoming,
             fertileWindowStart = fertileStart,
             fertileWindowEnd = fertileEnd,
             ovulationDay = ovulation,
@@ -192,6 +219,36 @@ object Predictor {
             .filter { it.startDate <= today }
             .sortedWith(compareByDescending<CycleEntry> { it.startDate }.thenByDescending { it.endDate })
             .distinctBy { it.startDate }
+
+    /**
+     * The next period and the ones after it. If the next one is overdue it could start any day, so
+     * the later ones are counted from today. Uncertainty adds up, so each range is wider than the last.
+     */
+    private fun upcomingPeriods(
+        nextStart: LocalDate,
+        cycleLength: Int,
+        periodLength: Int,
+        variation: Double,
+        today: LocalDate
+    ): List<ExpectedPeriod> = (0 until UPCOMING_PERIODS).map { index ->
+        val start = if (index == 0) nextStart else maxOf(nextStart, today).plusDays(index.toLong() * cycleLength)
+        val range = (variation * sqrt(index + 1.0)).roundToInt().coerceAtMost(MAX_RANGE_DAYS).toLong()
+        ExpectedPeriod(
+            start = start,
+            end = start.plusDays(periodLength - 1L),
+            earliestStart = start.minusDays(range),
+            latestStart = start.plusDays(range)
+        )
+    }
+
+    /** How many days her recent cycles typically differ from their average (the standard deviation). */
+    private fun variation(gaps: List<Int>): Double {
+        val recent = gaps.take(6)
+        if (recent.size < MIN_CYCLES_FOR_RANGE) return 0.0
+        val average = recent.average()
+        val deviation = sqrt(recent.sumOf { (it - average) * (it - average) } / (recent.size - 1))
+        return if (deviation < 1) 0.0 else deviation
+    }
 
     /** Gaps (in days) between consecutive logged cycle starts, most recent first. Empty if fewer than 2 entries. */
     private fun cycleGaps(sortedDesc: List<CycleEntry>): List<Int> {

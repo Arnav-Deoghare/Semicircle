@@ -26,7 +26,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val settings = SettingsRepository(applicationContext).settings.first()
 
         if (ReminderPlanner.isStillDue(kind, history, settings, LocalDate.now())) {
-            NotificationHelper.showReminder(applicationContext, kind, kind.message(settings))
+            NotificationHelper.showReminder(applicationContext, kind)
         }
         return Result.success()
     }
@@ -50,16 +50,20 @@ object ReminderScheduler {
     private val lock = Mutex()
 
     /**
-     * Brings the scheduled reminders in line with what's saved right now. Reads the database
+     * Brings the scheduled reminders, and any already showing, in line with what's saved right now. Reads the database
      * and settings itself: call it after a change has been saved.
      */
     suspend fun reschedule(context: Context) = lock.withLock {
         val history = CycleRepository(AppDatabase.get(context).cycleDao()).all()
         val settings = SettingsRepository(context).settings.first()
-        val dueDates = ReminderPlanner.dueDates(history, settings, LocalDate.now())
+        val today = LocalDate.now()
+        val dueDates = ReminderPlanner.dueDates(history, settings, today)
         val workManager = WorkManager.getInstance(context)
 
         ReminderKind.entries.forEach { kind ->
+            // For example, "expected soon" shouldn't stay up once the period has been logged.
+            if (!ReminderPlanner.isStillDue(kind, history, settings, today)) NotificationHelper.dismiss(context, kind)
+
             val dueDate = dueDates[kind]
             if (dueDate == null) {
                 workManager.cancelUniqueWork(kind.workName)
@@ -67,7 +71,7 @@ object ReminderScheduler {
             }
             // A time that has already passed is left alone: sending it now would repeat a reminder
             // on every change, and cancelling could drop one the phone is just about to deliver.
-            val delay = millisUntil9am(dueDate)
+            val delay = millisUntil(dueDate, settings.reminderMinuteOfDay)
             if (delay > 0) {
                 val request = OneTimeWorkRequestBuilder<ReminderWorker>()
                     .setInitialDelay(delay, TimeUnit.MILLISECONDS)
@@ -78,8 +82,8 @@ object ReminderScheduler {
         }
     }
 
-    private fun millisUntil9am(date: LocalDate): Long {
-        val target = date.atTime(LocalTime.of(9, 0)).atZone(ZoneId.systemDefault()).toInstant()
+    private fun millisUntil(date: LocalDate, minuteOfDay: Int): Long {
+        val target = date.atTime(LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)).atZone(ZoneId.systemDefault()).toInstant()
         return target.toEpochMilli() - Instant.now().toEpochMilli()
     }
 }

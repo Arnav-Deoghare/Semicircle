@@ -50,6 +50,9 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
     /** Forgotten periods that starting a new one ended automatically, by the new entry's id, so undo can reopen them. */
     private val closedByStart = mutableMapOf<Long, List<CycleEntry>>()
 
+    /** Deleted periods as they were last saved, by id, so undo brings back the latest details. */
+    private val deleted = mutableMapOf<Long, CycleEntry>()
+
     init {
         loadSavedData()
         viewModelScope.launch {
@@ -104,17 +107,27 @@ class CycleViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undoStartPeriod(entry: CycleEntry) = save {
         repo.deleteEntry(entry)
-        repo.restore(closedByStart.remove(entry.id).orEmpty())
+        repo.restoreEndDates(closedByStart.remove(entry.id).orEmpty())
     }
 
-    fun undoEndPeriod(preEndSnapshot: CycleEntry) = save { repo.restore(listOf(preEndSnapshot)) }
+    fun undoEndPeriod(preEndSnapshot: CycleEntry) = save { repo.restoreEndDates(listOf(preEndSnapshot)) }
 
-    /** Saves an edited entry. If its new dates aren't allowed, nothing is saved and [onError] gets a message to show. */
-    fun logDetails(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) {
-        repo.updateEntry(entry, settingsRepo.settings.first().maxPeriodAllowableDays)
+    /** Saves a period's details (flow, symptoms, mood, notes). Its dates aren't touched. */
+    fun saveDetails(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) { repo.saveDetails(entry) }
+
+    /** Saves a period's dates. If they aren't allowed, nothing is saved and [onError] gets a message to show. */
+    fun saveDates(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) {
+        repo.saveDates(entry, settingsRepo.settings.first().maxPeriodAllowableDays)
     }
 
-    fun deleteEntry(entry: CycleEntry) = save { repo.deleteEntry(entry) }
+    fun deleteEntry(entry: CycleEntry) = save {
+        repo.deleteEntry(entry)?.let { deleted[it.id] = it }
+    }
+
+    /** Puts a deleted period back. [onError] gets a message if something else was logged on those dates since. */
+    fun undoDelete(entry: CycleEntry, onError: (String) -> Unit = {}) = save(onError) {
+        repo.undoDelete(deleted.remove(entry.id) ?: entry, settingsRepo.settings.first().maxPeriodAllowableDays)
+    }
 
     fun updateSettings(transform: (SemicircleSettings) -> SemicircleSettings) = save { settingsRepo.update(transform) }
 

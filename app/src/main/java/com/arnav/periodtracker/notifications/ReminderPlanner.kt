@@ -16,12 +16,16 @@ enum class ReminderKind(val workName: String, val title: String) {
     OVULATORY("phase_reminder_ovulatory", "Ovulatory phase started \u2600\uFE0F"),
     LUTEAL("phase_reminder_luteal", "Luteal phase started \uD83C\uDF42");
 
-    fun message(settings: SemicircleSettings): String = when (this) {
-        PERIOD -> "${settings.whose} period is expected soon. Maybe grab a favorite snack today."
-        FOLLICULAR -> "Energy's likely picking back up."
-        OVULATORY -> "${settings.who} may have more energy than usual today."
-        LUTEAL -> "Might be worth extra patience (and snacks) this week."
-    }
+    val message: String
+        get() = when (this) {
+            PERIOD -> "Your period is expected soon. Maybe grab a favorite snack today."
+            FOLLICULAR -> "Your energy is likely picking back up."
+            OVULATORY -> "You may have more energy than usual today."
+            LUTEAL -> "Be extra kind to yourself this week, snacks included."
+        }
+
+    fun isEnabled(settings: SemicircleSettings): Boolean =
+        if (this == PERIOD) settings.periodReminders else settings.phaseReminders
 }
 
 /**
@@ -30,9 +34,8 @@ enum class ReminderKind(val workName: String, val title: String) {
  */
 object ReminderPlanner {
 
-    /** The day each reminder is due. Empty when reminders are off or nothing has been logged. */
+    /** The day each switched-on reminder is due. Empty when nothing has been logged. */
     fun dueDates(history: List<CycleEntry>, settings: SemicircleSettings, today: LocalDate): Map<ReminderKind, LocalDate> {
-        if (!settings.remindersEnabled) return emptyMap()
         val prediction = predict(history, settings, today)
         val phases = phaseDates(history, prediction) ?: return emptyMap()
         return mapOf(
@@ -40,7 +43,7 @@ object ReminderPlanner {
             ReminderKind.FOLLICULAR to phases.follicularStart,
             ReminderKind.OVULATORY to phases.ovulatoryStart,
             ReminderKind.LUTEAL to phases.lutealStart
-        )
+        ).filterKeys { it.isEnabled(settings) }
     }
 
     /** True if a reminder firing now still makes sense. Allows for the phone delivering it a little late. */

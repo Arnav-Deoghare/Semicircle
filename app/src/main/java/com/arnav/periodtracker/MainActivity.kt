@@ -1,6 +1,7 @@
 package com.arnav.periodtracker
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -10,9 +11,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.arnav.periodtracker.notifications.NotificationHelper
+import com.arnav.periodtracker.notifications.ReminderKind
 import com.arnav.periodtracker.ui.components.GradientBackground
 import com.arnav.periodtracker.ui.navigation.SemicircleNavGraph
 import com.arnav.periodtracker.ui.screens.OnboardingScreen
@@ -23,11 +32,16 @@ import com.arnav.periodtracker.viewmodel.CycleViewModel
 class MainActivity : ComponentActivity() {
     private val viewModel: CycleViewModel by viewModels()
 
+    /** The reminder she tapped, until she closes its message. */
+    private var tappedReminder by mutableStateOf<ReminderKind?>(null)
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op either way */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tappedReminder = if (savedInstanceState == null) NotificationHelper.tappedReminder(intent)
+        else savedInstanceState.getString(KEY_REMINDER)?.let(ReminderKind::valueOf)
         enableEdgeToEdge()
 
         setContent {
@@ -60,9 +74,35 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         SemicircleNavGraph(viewModel = viewModel)
+                        tappedReminder?.let { ReminderDialog(it, onClose = { tappedReminder = null }) }
                     }
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        NotificationHelper.tappedReminder(intent)?.let { tappedReminder = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_REMINDER, tappedReminder?.name)
+    }
+
+    private companion object {
+        const val KEY_REMINDER = "tapped_reminder"
+    }
+}
+
+/** What the reminder was about. The notification itself leaves it out, for privacy. */
+@Composable
+private fun ReminderDialog(kind: ReminderKind, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(kind.title) },
+        text = { Text(kind.message) },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } }
+    )
 }

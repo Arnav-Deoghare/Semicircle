@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 class PredictorTest {
     private val today = LocalDate.of(2026, 12, 28)
@@ -98,8 +99,46 @@ class PredictorTest {
         assertFalse(predict(listOf(five(10), five(38), five(66))).isLatestCycleIrregular)
     }
 
+    @Test fun `regular cycles give three exact dates`() {
+        val p = predict(listOf(five(10), five(38), five(66), five(94)))
+        assertEquals(listOf(18L, 46L, 74L).map { today.plusDays(it) }, p.upcoming.map { it.start })
+        assertTrue(p.upcoming.all { it.earliestStart == it.start && it.latestStart == it.start })
+        assertEquals(today.plusDays(22), p.upcoming.first().end)
+    }
+
+    @Test fun `varying cycles give a range that widens further ahead`() {
+        // Cycles of 26, 32, 25 and 29 days: 28 on average, varying by about 3.
+        val p = predict(listOf(five(10), five(36), five(68), five(93), five(122)))
+        assertEquals(28, p.avgCycleLengthUsed)
+        val widths = p.upcoming.map { ChronoUnit.DAYS.between(it.start, it.latestStart) }
+        assertEquals(listOf(3L, 4L, 5L), widths)
+        assertEquals(p.upcoming[0].start.minusDays(3), p.upcoming[0].earliestStart)
+    }
+
+    @Test fun `two cycles are too few for a range`() {
+        val first = predict(listOf(five(10), five(36), five(68))).upcoming.first()
+        assertEquals(first.start, first.latestStart)
+    }
+
+    @Test fun `period is only late once the range has passed`() {
+        // The same varying cycles, with the predicted day 3 and then 4 days ago.
+        fun startedDaysAgo(n: Long) = predict(listOf(five(n), five(n + 26), five(n + 58), five(n + 83), five(n + 112)))
+        assertEquals(0, startedDaysAgo(31).daysLate)
+        assertEquals(CyclePhase.LUTEAL, startedDaysAgo(31).currentPhase)
+        assertEquals(1, startedDaysAgo(32).daysLate)
+        assertNull(startedDaysAgo(32).currentPhase)
+    }
+
+    @Test fun `while one is overdue the later periods count from today`() {
+        val p = predict(listOf(five(40), five(68)))
+        assertEquals(p.nextPredictedStart, p.upcoming[0].start)
+        assertEquals(today.minusDays(12), p.upcoming[0].start)
+        assertEquals(listOf(today.plusDays(28), today.plusDays(56)), p.upcoming.drop(1).map { it.start })
+    }
+
     @Test fun `no history falls back to settings`() {
         val p = predict(emptyList(), cycle = 30)
+        assertTrue(p.upcoming.isEmpty())
         assertNull(p.lastStart)
         assertNull(p.currentPhase)
         assertEquals(0, p.daysLate)

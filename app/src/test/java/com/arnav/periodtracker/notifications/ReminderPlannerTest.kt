@@ -33,7 +33,7 @@ class ReminderPlannerTest {
     }
 
     @Test fun `nothing is sent when reminders are off or nothing is logged`() {
-        assertFalse(periodDue(listOf(five(26)), settings.copy(remindersEnabled = false)))
+        assertFalse(periodDue(listOf(five(26)), settings.copy(periodReminders = false)))
         assertTrue(ReminderPlanner.dueDates(emptyList(), settings, today).isEmpty())
     }
 
@@ -50,10 +50,19 @@ class ReminderPlannerTest {
         assertTrue(ReminderPlanner.dueDates(history, short, today).getValue(ReminderKind.OVULATORY) > today.plusDays(1))
     }
 
-    @Test fun `messages read naturally with and without a name`() {
-        val rest = "period is expected soon. Maybe grab a favorite snack today."
-        assertEquals("Maya's $rest", ReminderKind.PERIOD.message(settings.copy(herName = "Maya ")))
-        assertEquals("Her $rest", ReminderKind.PERIOD.message(settings.copy(herName = " ")))
-        assertEquals("She may have more energy than usual today.", ReminderKind.OVULATORY.message(settings))
+    @Test fun `period and phase reminders are switched separately`() {
+        val history = listOf(five(10))
+        fun kinds(s: SemicircleSettings) = ReminderPlanner.dueDates(history, s, today).keys
+        assertEquals(setOf(ReminderKind.PERIOD), kinds(settings.copy(phaseReminders = false)))
+        assertEquals(
+            setOf(ReminderKind.FOLLICULAR, ReminderKind.OVULATORY, ReminderKind.LUTEAL),
+            kinds(settings.copy(periodReminders = false))
+        )
+    }
+
+    @Test fun `messages speak to the person using the app`() {
+        ReminderKind.entries.forEach { kind ->
+            assertFalse(kind.message, Regex("\\b(she|her)\\b", RegexOption.IGNORE_CASE).containsMatchIn(kind.message))
+        }
     }
 }

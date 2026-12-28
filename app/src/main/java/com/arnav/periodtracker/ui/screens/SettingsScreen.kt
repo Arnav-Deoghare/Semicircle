@@ -1,5 +1,10 @@
 package com.arnav.periodtracker.ui.screens
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -26,15 +31,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arnav.periodtracker.data.CycleEntry
 import com.arnav.periodtracker.data.DarkModePreference
 import com.arnav.periodtracker.data.ExportUtil
+import com.arnav.periodtracker.data.SemicircleSettings
+import com.arnav.periodtracker.notifications.NotificationHelper
 import com.arnav.periodtracker.ui.components.*
+import com.arnav.periodtracker.ui.components.LinkButton
 import com.arnav.periodtracker.ui.theme.PTheme
 import com.arnav.periodtracker.updates.UpdateChecker
 import com.arnav.periodtracker.updates.UpdateState
 import com.arnav.periodtracker.viewmodel.CycleViewModel
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
@@ -42,7 +55,6 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
     val prediction by viewModel.prediction.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val updateState by UpdateChecker.state.collectAsStateWithLifecycle()
-    val name = settings.herName
 
     GradientBackground {
         Column(Modifier.fillMaxSize()) {
@@ -87,28 +99,10 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
                     }
                 }
 
-                Section("Reminders") {
-                    SettingRow(
-                        "Reminders",
-                        info = "A heads-up before $name's period is expected, and a note when a new cycle phase starts."
-                    ) {
-                        PSwitch(settings.remindersEnabled) { on ->
-                            viewModel.updateSettings { it.copy(remindersEnabled = on) }
-                        }
-                    }
-                    if (settings.remindersEnabled) {
-                        RowDivider()
-                        SettingRow("Remind me") {
-                            Stepper(
-                                settings.reminderDaysBefore, 0..5,
-                                label = { if (it == 0) "Same day" else "${days(it)} before" }
-                            ) { v -> viewModel.updateSettings { it.copy(reminderDaysBefore = v) } }
-                        }
-                    }
-                }
+                Section("Reminders") { ReminderRows(settings, viewModel) }
 
                 Section("Look and feel") {
-                    NameField(name) { v -> viewModel.updateSettings { it.copy(herName = v) } }
+                    NameField(settings.herName) { v -> viewModel.updateSettings { it.copy(herName = v) } }
                     RowDivider()
                     SettingRow("Theme") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -141,6 +135,111 @@ fun SettingsScreen(viewModel: CycleViewModel, onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun ReminderRows(settings: SemicircleSettings, viewModel: CycleViewModel) {
+    SettingRow("Period reminder", info = "A heads-up before your period is expected.") {
+        PSwitch(settings.periodReminders) { on -> viewModel.updateSettings { it.copy(periodReminders = on) } }
+    }
+    if (settings.periodReminders) {
+        RowDivider()
+        SettingRow("Remind me") {
+            Stepper(
+                settings.reminderDaysBefore, 0..5,
+                label = { if (it == 0) "Same day" else "${days(it)} before" }
+            ) { v -> viewModel.updateSettings { it.copy(reminderDaysBefore = v) } }
+        }
+    }
+    RowDivider()
+    SettingRow("Phase updates", info = "A short note when a new cycle phase starts.") {
+        PSwitch(settings.phaseReminders) { on -> viewModel.updateSettings { it.copy(phaseReminders = on) } }
+    }
+    if (settings.periodReminders || settings.phaseReminders) {
+        RowDivider()
+        ReminderTimeRow(settings.reminderMinuteOfDay) { v ->
+            viewModel.updateSettings { it.copy(reminderMinuteOfDay = v) }
+        }
+        BlockedNotificationsNotice()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeRow(minuteOfDay: Int, onChange: (Int) -> Unit) {
+    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val time = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
+    var picking by remember { mutableStateOf(false) }
+
+    SettingRow("Time") {
+        LinkButton(
+            time.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.US)),
+            onClick = { picking = true }
+        )
+    }
+    if (picking) {
+        val state = rememberTimePickerState(time.hour, time.minute, is24Hour)
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("When should reminders arrive?", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                    TimePicker(
+                        state,
+                        colors = TimePickerDefaults.colors(
+                            clockDialColor = PTheme.colors.controlFill,
+                            clockDialSelectedContentColor = PTheme.colors.onPeriodFill,
+                            clockDialUnselectedContentColor = PTheme.colors.ink,
+                            selectorColor = PTheme.colors.periodFill,
+                            periodSelectorSelectedContainerColor = PTheme.colors.periodFill,
+                            periodSelectorSelectedContentColor = PTheme.colors.onPeriodFill,
+                            periodSelectorUnselectedContentColor = PTheme.colors.ink,
+                            timeSelectorSelectedContainerColor = PTheme.colors.predictedFill,
+                            timeSelectorSelectedContentColor = PTheme.colors.ink,
+                            timeSelectorUnselectedContainerColor = PTheme.colors.controlFill,
+                            timeSelectorUnselectedContentColor = PTheme.colors.ink
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onChange(state.hour * 60 + state.minute); picking = false }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+/** Reminders look switched on even when Android blocks them, so say so and link to where that's changed. */
+@Composable
+private fun BlockedNotificationsNotice() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(notificationsAllowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = notificationsAllowed(context) // she may be coming back from Android's settings
+        onPauseOrDispose { }
+    }
+    if (allowed) return
+
+    RowDivider()
+    Text(
+        "Your phone is blocking notifications from Semicircle, so no reminders will arrive.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = PTheme.colors.danger,
+        modifier = Modifier.padding(vertical = 10.dp)
+    )
+    SoftButton("Turn on notifications", modifier = Modifier.fillMaxWidth(), onClick = {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        )
+    })
+    Spacer(Modifier.height(12.dp))
+}
+
+private fun notificationsAllowed(context: Context): Boolean {
+    val manager = NotificationManagerCompat.from(context)
+    val channel = manager.getNotificationChannel(NotificationHelper.CHANNEL_ID) // null until the first reminder
+    return manager.areNotificationsEnabled() && channel?.importance != NotificationManager.IMPORTANCE_NONE
 }
 
 @Composable
@@ -338,8 +437,8 @@ private fun PSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /**
  * Keeps what's being typed locally: saving is asynchronous, and echoing the saved value back
- * into the field while typing makes letters jump. An empty name isn't saved, because the name
- * appears in sentences all over the app.
+ * into the field while typing makes letters jump. The name is only used in
+ * the greeting on Home, so it can stay empty.
  */
 @Composable
 private fun NameField(saved: String, onSave: (String) -> Unit) {
